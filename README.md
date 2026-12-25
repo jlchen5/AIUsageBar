@@ -94,7 +94,7 @@ AIUsageBar/
 ### 1. 克隆并打包为 `.app`
 
 ```bash
-git clone https://github.com/<your-username>/AIUsageBar.git
+git clone https://github.com/jlchen5/AIUsageBar.git
 cd AIUsageBar
 chmod +x scripts/build_app.sh
 ./scripts/build_app.sh
