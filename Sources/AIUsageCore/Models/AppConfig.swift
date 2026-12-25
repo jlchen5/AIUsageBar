@@ -1,5 +1,21 @@
 import Foundation
 
+public enum QuotaWindowDisplayPreference: String, Codable, CaseIterable, Sendable, Identifiable {
+    case both = "both"
+    case fiveHourOnly = "5h"
+    case weeklyOnly = "weekly"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .both: return "同时显示 5h 与本周（推荐）"
+        case .fiveHourOnly: return "仅显示 5 小时内 (5h)"
+        case .weeklyOnly: return "仅显示本周 (周)"
+        }
+    }
+}
+
 public enum MenuBarLayoutMode: String, Codable, CaseIterable, Sendable, Identifiable {
     case allSelected = "all_selected"
     case compactSummary = "compact_summary"
@@ -183,6 +199,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     // Menu bar & general settings
     public var hasPerformedInitialAutoDetect: Bool = false
     public var primaryMetricStyle: PrimaryMetricStyle = .amount
+    public var quotaWindowDisplay: QuotaWindowDisplayPreference = .both
     public var menuBarLayoutMode: MenuBarLayoutMode = .allSelected
     public var menuBarDisplayMode: MenuBarDisplayMode = .smartCostOrQuota
     /// "auto" follows the active primary provider, "default" uses generic AIUsageBar icon, or a specific provider ID
@@ -238,6 +255,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case hasPerformedInitialAutoDetect
         case primaryMetricStyle
+        case quotaWindowDisplay
         case menuBarLayoutMode
         case menuBarDisplayMode
         case menuBarIconSource
@@ -280,6 +298,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.hasPerformedInitialAutoDetect = try c.decodeIfPresent(Bool.self, forKey: .hasPerformedInitialAutoDetect) ?? false
         self.primaryMetricStyle = try c.decodeIfPresent(PrimaryMetricStyle.self, forKey: .primaryMetricStyle) ?? .amount
+        self.quotaWindowDisplay = try c.decodeIfPresent(QuotaWindowDisplayPreference.self, forKey: .quotaWindowDisplay) ?? .both
         self.menuBarLayoutMode = try c.decodeIfPresent(MenuBarLayoutMode.self, forKey: .menuBarLayoutMode) ?? .allSelected
         self.menuBarDisplayMode = try c.decodeIfPresent(MenuBarDisplayMode.self, forKey: .menuBarDisplayMode) ?? .smartCostOrQuota
         self.menuBarIconSource = try c.decodeIfPresent(String.self, forKey: .menuBarIconSource) ?? "auto"

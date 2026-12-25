@@ -160,9 +160,12 @@ struct DashboardView: View {
 
                 VStack(alignment: .trailing, spacing: 3) {
                     if let quota = viewModel.report.primaryQuota {
-                        Text("主套餐剩余")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
+                        HStack(spacing: 4) {
+                            WindowBadgePill(quota: quota)
+                            Text("主套餐剩余")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                        }
                         Text(UsageFormatter.percent(quota.remainingFraction))
                             .font(.system(size: 22, weight: .bold, design: .rounded))
                             .monospacedDigit()
@@ -402,18 +405,20 @@ struct ProviderCardView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            // Quota bars
+            // Quota bars with explicit 5h / Weekly window badges
             if !snapshot.quotas.isEmpty {
-                VStack(spacing: 6) {
+                VStack(spacing: 7) {
                     ForEach(snapshot.quotas) { quota in
-                        VStack(spacing: 3) {
-                            HStack {
+                        VStack(spacing: 3.5) {
+                            HStack(spacing: 6) {
+                                WindowBadgePill(quota: quota)
                                 Text(quota.label)
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(.secondary)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(.primary.opacity(0.85))
+                                    .lineLimit(1)
                                 Spacer()
                                 Text(quotaDetailText(quota))
-                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                                     .foregroundStyle(.secondary)
                             }
                             UsageProgressBar(
@@ -583,7 +588,10 @@ struct ProviderCardView: View {
         }
         switch metricStyle {
         case .percentage:
-            if snapshot.primaryQuota != nil || snapshot.totalCreditUSD != nil {
+            if let q = snapshot.primaryQuota {
+                return "\(q.displayWindowBadge)剩余"
+            }
+            if snapshot.totalCreditUSD != nil {
                 return "剩余额度"
             }
             if snapshot.todayCostUSD != nil && dailyBudgetUSD > 0 {
@@ -597,8 +605,8 @@ struct ProviderCardView: View {
             if snapshot.todayCostUSD != nil {
                 return "今日消耗"
             }
-            if snapshot.primaryQuota != nil {
-                return "剩余额度"
+            if let q = snapshot.primaryQuota {
+                return "\(q.displayWindowBadge)剩余"
             }
             return "状态"
         case .both:
@@ -607,6 +615,9 @@ struct ProviderCardView: View {
             }
             if snapshot.todayCostUSD != nil {
                 return "今日 · 剩余%"
+            }
+            if let q = snapshot.primaryQuota {
+                return "\(q.displayWindowBadge)剩余"
             }
             return "剩余额度"
         }
@@ -691,6 +702,29 @@ struct SevenDaySpendChart: View {
         let f = DateFormatter()
         f.dateFormat = "M/d"
         return f.string(from: date)
+    }
+}
+
+struct WindowBadgePill: View {
+    let quota: QuotaWindow
+
+    private var tintColor: Color {
+        if quota.isFiveHourWindow { return Color(hex: "#0EA5E9") }
+        if quota.isWeeklyWindow { return Color(hex: "#8B5CF6") }
+        if quota.shortWindowTag == "日" { return .green }
+        if quota.shortWindowTag == "月" { return .orange }
+        return .secondary
+    }
+
+    var body: some View {
+        Text(quota.displayWindowBadge)
+            .font(.system(size: 9, weight: .semibold))
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1.5)
+            .background(Capsule().fill(tintColor.opacity(0.16)))
+            .foregroundStyle(tintColor)
     }
 }
 

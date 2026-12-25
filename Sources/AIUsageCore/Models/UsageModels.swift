@@ -205,6 +205,34 @@ public struct QuotaWindow: Identifiable, Equatable, Sendable {
     public var usedPercent: Double {
         usedFraction * 100.0
     }
+
+    public var isFiveHourWindow: Bool {
+        let lower = label.lowercased()
+        return lower.contains("5h") || lower.contains("5小时") || lower.contains("5-hour") || lower.contains("five hour") || lower.contains("短期")
+    }
+
+    public var isWeeklyWindow: Bool {
+        let lower = label.lowercased()
+        return lower.contains("周") || lower.contains("week") || lower.contains("7天") || lower.contains("7d")
+    }
+
+    public var shortWindowTag: String {
+        if isFiveHourWindow { return "5h" }
+        if isWeeklyWindow { return "周" }
+        let lower = label.lowercased()
+        if lower.contains("日") || lower.contains("day") || lower.contains("today") { return "日" }
+        if lower.contains("月") || lower.contains("month") { return "月" }
+        return ""
+    }
+
+    public var displayWindowBadge: String {
+        if isFiveHourWindow { return "5小时内" }
+        if isWeeklyWindow { return "本周" }
+        let lower = label.lowercased()
+        if lower.contains("日") || lower.contains("day") || lower.contains("today") { return "今日" }
+        if lower.contains("月") || lower.contains("month") { return "本月" }
+        return "配额"
+    }
 }
 
 public struct ProviderUsageSnapshot: Identifiable, Equatable, Sendable {

@@ -19,7 +19,7 @@
   <a href="https://github.com/jlchen5/AIUsageBar/releases/latest">
     <img src="https://img.shields.io/github/v/release/jlchen5/AIUsageBar?label=%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89&color=0D96F6&logo=apple&logoColor=white" alt="Latest Release" />
   </a>
-  <img src="https://img.shields.io/badge/Version-v1.3.5-0D96F6" alt="Version v1.3.5" />
+  <img src="https://img.shields.io/badge/Version-v1.3.6-0D96F6" alt="Version v1.3.6" />
   <img src="https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white" alt="macOS 14+" />
   <img src="https://img.shields.io/badge/Swift-5.10%2B-F05138?logo=swift&logoColor=white" alt="Swift 5.10+" />
   <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License" />
@@ -27,11 +27,11 @@
 
 ---
 
-## ダウンロードとインストール（`v1.3.5`）
+## ダウンロードとインストール（`v1.3.6`）
 
 **[GitHub Releases](https://github.com/jlchen5/AIUsageBar/releases/latest)** からビルド済みの macOS アプリを直接ダウンロードできます：
 
-1. 最新リリースの **`AIUsageBar-v1.3.5-macos-arm64.dmg`**（または **`AIUsageBar-v1.3.5-macos-arm64.zip`**）をダウンロードします。
+1. 最新リリースの **`AIUsageBar-v1.3.6-macos-arm64.dmg`**（または **`AIUsageBar-v1.3.6-macos-arm64.zip`**）をダウンロードします。
 2. **`AIUsageBar.app`** を `/Applications` フォルダにドラッグして起動します。
 3. **初回起動時の注意（アドホック署名ビルド）**：macOS で「開発元を確認できない」と表示された場合は、右クリック → **開く** を選択するか、ターミナルで以下を一度実行してください：
    ```bash
@@ -90,13 +90,14 @@ chmod +x scripts/build_app.sh scripts/package_release.sh
 open dist/AIUsageBar.app
 
 # リリース用 .dmg / .zip を生成
-./scripts/package_release.sh v1.3.5
+./scripts/package_release.sh v1.3.6
 ```
 
 ---
 
 ## 変更履歴
 
+- **v1.3.6**：設定ウィンドウをネイティブ macOS 風の左サイドバー UI に刷新、メニューバーおよびカード内で **5時間枠 (`5h`)** と **週間枠 (`周`)** のクォータを明示的に区別表示（同時表示 / 5h のみ / 週間のみ切替対応）。
 - **v1.3.5**：メニューバー表示チェックボックスが即座に反映されるよう修正（全解除時はデフォルトアイコンのみ表示）、表示管理画面にメニューバーのリアルタイムプレビューと「有効 / 追加可能」の 2 セクション構成を導入。
 - **v1.3.4**：`Google Antigravity (agy)` を表示管理とメニューバーで厳密に 1 対 1 表示に統一（メニューバーには Antigravity アイコン 1 つのみ表示し、ドロップダウンカード内で Gemini・Claude/GPT の全 4 本のバーを確認可能）、プレビューバッジの折り返しを修正。
 - **v1.3.3**：`agy usage --json` の全モデルグループ（**Gemini** / **Claude & GPT**）をネイティブ解析して個別カード・実アイコンで表示、`$·%` モードで 5h・週間枠の同時表示に対応、ライブデータがある場合にメニューバーの `--` プレースホルダーを自動非表示化。

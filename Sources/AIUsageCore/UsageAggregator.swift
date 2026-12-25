@@ -263,6 +263,7 @@ public struct AggregatedUsageReport: Equatable, Sendable {
     public func menuBarItems(
         style: PrimaryMetricStyle,
         dailyBudgetUSD: Double,
+        quotaWindowDisplay: QuotaWindowDisplayPreference = .both,
         hiddenIDs: Set<String> = [],
         customOrder: [String] = []
     ) -> [MenuBarProviderItem] {
@@ -276,7 +277,12 @@ public struct AggregatedUsageReport: Equatable, Sendable {
         }
 
         return visible.map { snap in
-            let text = Self.compactMetricText(for: snap, style: style, dailyBudgetUSD: dailyBudgetUSD)
+            let text = Self.compactMetricText(
+                for: snap,
+                style: style,
+                dailyBudgetUSD: dailyBudgetUSD,
+                quotaWindowDisplay: quotaWindowDisplay
+            )
             let alert = Self.snapshotAlertLevel(for: snap, dailyBudgetUSD: dailyBudgetUSD)
             return MenuBarProviderItem(
                 id: snap.id,
@@ -291,7 +297,8 @@ public struct AggregatedUsageReport: Equatable, Sendable {
     public static func compactMetricText(
         for snap: ProviderUsageSnapshot,
         style: PrimaryMetricStyle,
-        dailyBudgetUSD: Double
+        dailyBudgetUSD: Double,
+        quotaWindowDisplay: QuotaWindowDisplayPreference = .both
     ) -> String {
         switch snap.status {
         case .notConfigured:
@@ -303,6 +310,28 @@ public struct AggregatedUsageReport: Equatable, Sendable {
         case .ready:
             break
         }
+
+        // Format explicit 5h / Weekly quota labels when time-windowed quotas exist
+        let fiveHourQuota = snap.quotas.first(where: \.isFiveHourWindow)
+        let weeklyQuota = snap.quotas.first(where: \.isWeeklyWindow)
+        let explicitQuotaText: String? = {
+            if let q5 = fiveHourQuota, let qw = weeklyQuota {
+                switch quotaWindowDisplay {
+                case .both:
+                    return "5h \(UsageFormatter.percent(q5.remainingFraction))·周 \(UsageFormatter.percent(qw.remainingFraction))"
+                case .fiveHourOnly:
+                    return "5h \(UsageFormatter.percent(q5.remainingFraction))"
+                case .weeklyOnly:
+                    return "周 \(UsageFormatter.percent(qw.remainingFraction))"
+                }
+            }
+            if let q = snap.primaryQuota {
+                let tag = q.shortWindowTag
+                let pct = UsageFormatter.percent(q.remainingFraction)
+                return tag.isEmpty ? pct : "\(tag) \(pct)"
+            }
+            return nil
+        }()
 
         let pctFraction: Double? = {
             if let q = snap.primaryQuota { return q.remainingFraction }
@@ -331,20 +360,22 @@ public struct AggregatedUsageReport: Equatable, Sendable {
         switch style {
         case .amount:
             if let amountStr { return amountStr }
+            if let explicitQuotaText { return explicitQuotaText }
             if let pctFraction { return UsageFormatter.percent(pctFraction) }
             return "OK"
         case .percentage:
+            if let explicitQuotaText { return explicitQuotaText }
             if let pctFraction { return UsageFormatter.percent(pctFraction) }
             if let amountStr { return amountStr }
             return "OK"
         case .both:
+            if let amountStr, let explicitQuotaText {
+                return "\(amountStr)·\(explicitQuotaText)"
+            }
             if let amountStr, let pctFraction {
                 return "\(amountStr)·\(UsageFormatter.percent(pctFraction))"
             }
-            // For multi-window subscription quotas (e.g. Antigravity 5h + weekly), show both percentages
-            if snap.quotas.count >= 2 {
-                return "\(UsageFormatter.percent(snap.quotas[0].remainingFraction))·\(UsageFormatter.percent(snap.quotas[1].remainingFraction))"
-            }
+            if let explicitQuotaText { return explicitQuotaText }
             if let amountStr { return amountStr }
             if let pctFraction { return UsageFormatter.percent(pctFraction) }
             return "OK"

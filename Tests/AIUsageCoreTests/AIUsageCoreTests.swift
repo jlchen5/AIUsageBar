@@ -446,10 +446,16 @@ final class AIUsageCoreTests: XCTestCase {
         let bothChecked = mixedReport.menuBarItems(style: .both, dailyBudgetUSD: 20.0)
         XCTAssertEqual(bothChecked.map(\.id), ["gemini_cli", "antigravity_cli"])
 
-        let onlyAntigravity = mixedReport.menuBarItems(style: .both, dailyBudgetUSD: 20.0, hiddenIDs: ["gemini_cli"])
+        let onlyAntigravity = mixedReport.menuBarItems(style: .both, dailyBudgetUSD: 20.0, quotaWindowDisplay: .both, hiddenIDs: ["gemini_cli"])
         XCTAssertEqual(onlyAntigravity.map(\.id), ["antigravity_cli"])
         XCTAssertEqual(onlyAntigravity[0].brand, .antigravity)
-        XCTAssertEqual(onlyAntigravity[0].valueText, "62%·91%")
+        XCTAssertEqual(onlyAntigravity[0].valueText, "5h 62%·周 91%")
+
+        let only5h = mixedReport.menuBarItems(style: .percentage, dailyBudgetUSD: 20.0, quotaWindowDisplay: .fiveHourOnly, hiddenIDs: ["gemini_cli"])
+        XCTAssertEqual(only5h[0].valueText, "5h 62%")
+
+        let onlyWeekly = mixedReport.menuBarItems(style: .percentage, dailyBudgetUSD: 20.0, quotaWindowDisplay: .weeklyOnly, hiddenIDs: ["gemini_cli"])
+        XCTAssertEqual(onlyWeekly[0].valueText, "周 91%")
 
         let noneChecked = mixedReport.menuBarItems(style: .both, dailyBudgetUSD: 20.0, hiddenIDs: ["gemini_cli", "antigravity_cli"])
         XCTAssertTrue(noneChecked.isEmpty)

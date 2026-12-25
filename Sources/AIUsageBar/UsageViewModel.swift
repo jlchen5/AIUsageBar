@@ -99,6 +99,7 @@ public final class UsageViewModel {
         return report.menuBarItems(
             style: config.primaryMetricStyle,
             dailyBudgetUSD: config.dailyBudgetUSD,
+            quotaWindowDisplay: config.quotaWindowDisplay,
             hiddenIDs: Set(config.hiddenFromMenuBarIDs),
             customOrder: config.providerDisplayOrder
         )
@@ -163,7 +164,8 @@ public final class UsageViewModel {
             return AggregatedUsageReport.compactMetricText(
                 for: snap,
                 style: config.primaryMetricStyle,
-                dailyBudgetUSD: config.dailyBudgetUSD
+                dailyBudgetUSD: config.dailyBudgetUSD,
+                quotaWindowDisplay: config.quotaWindowDisplay
             )
         }
 

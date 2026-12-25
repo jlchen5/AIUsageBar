@@ -27,8 +27,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let newWindow = NSWindow(contentViewController: hostingController)
         newWindow.title = "AIUsageBar 偏好设置"
         newWindow.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-        newWindow.setContentSize(NSSize(width: 660, height: 640))
-        newWindow.minSize = NSSize(width: 600, height: 500)
+        newWindow.setContentSize(NSSize(width: 780, height: 630))
+        newWindow.minSize = NSSize(width: 700, height: 520)
         newWindow.center()
         newWindow.isReleasedWhenClosed = false
         newWindow.delegate = self
