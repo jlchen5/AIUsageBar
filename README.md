@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>轻量级原生 macOS 菜单栏 AI 用量监控工具</strong><br/>
-  一站式实时查看 Antigravity 配额、本地 CLI Token、官方 API 账单、中转站余额与订阅制套餐剩余额度
+  一站式实时查看 AI 配额、本地 CLI Token、官方 API 账单、中转站余额与订阅制套餐剩余额度
 </p>
 
 <p align="center">
