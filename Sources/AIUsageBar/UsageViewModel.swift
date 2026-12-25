@@ -163,6 +163,20 @@ public final class UsageViewModel {
 
         var items: [ManagedSoftwareItem] = [
             ManagedSoftwareItem(
+                id: "antigravity_cli",
+                name: "Google Antigravity (agy)",
+                brand: .antigravity,
+                category: .subscription,
+                syncBadge: AntigravityCLIProvider.locateAgyBinary(customPath: config.antigravityCLIPath) != nil
+                    ? "agy CLI 实时同步"
+                    : "安装 agy CLI 后实时同步",
+                isInstalledLocally: detectedIDs.contains("antigravity_cli"),
+                isEnabled: config.enableAntigravityCLI,
+                isShownInMenuBar: isShownInMenuBar(providerId: "antigravity_cli"),
+                livePreview: preview(for: "antigravity_cli"),
+                configTabTarget: .providers
+            ),
+            ManagedSoftwareItem(
                 id: "claude_code",
                 name: "Claude Code",
                 brand: .claude,
@@ -351,6 +365,7 @@ public final class UsageViewModel {
 
     public func setSoftwareEnabled(_ enabled: Bool, providerId: String) {
         switch providerId {
+        case "antigravity_cli": config.enableAntigravityCLI = enabled
         case "claude_code": config.enableClaudeCode = enabled
         case "codex_cli": config.enableCodexCLI = enabled
         case "gemini_cli": config.enableGeminiCLI = enabled
@@ -551,6 +566,7 @@ public final class UsageViewModel {
                 config.enableClaudeCode = ids.contains("claude_code")
                 config.enableCodexCLI = ids.contains("codex_cli")
                 config.enableGeminiCLI = ids.contains("gemini_cli")
+                config.enableAntigravityCLI = ids.contains("antigravity_cli")
                 if ids.contains("cursor") {
                     config.enableCursor = true
                 }
@@ -566,6 +582,7 @@ public final class UsageViewModel {
         if ids.contains("claude_code") { config.enableClaudeCode = true }
         if ids.contains("codex_cli") { config.enableCodexCLI = true }
         if ids.contains("gemini_cli") { config.enableGeminiCLI = true }
+        if ids.contains("antigravity_cli") { config.enableAntigravityCLI = true }
         if ids.contains("cursor") { config.enableCursor = true }
 
         for tool in detectedTools where tool.kind == .desktopIDEOrApp && tool.id != "cursor" {
@@ -581,6 +598,7 @@ public final class UsageViewModel {
 
     public func isToolEnabled(_ tool: DetectedAITool) -> Bool {
         switch tool.id {
+        case "antigravity_cli": return config.enableAntigravityCLI
         case "claude_code": return config.enableClaudeCode
         case "codex_cli": return config.enableCodexCLI
         case "gemini_cli": return config.enableGeminiCLI
@@ -604,6 +622,7 @@ public final class UsageViewModel {
 
     public func enableDetectedTool(_ tool: DetectedAITool, refreshImmediately: Bool = true) {
         switch tool.id {
+        case "antigravity_cli": config.enableAntigravityCLI = true
         case "claude_code": config.enableClaudeCode = true
         case "codex_cli": config.enableCodexCLI = true
         case "gemini_cli": config.enableGeminiCLI = true

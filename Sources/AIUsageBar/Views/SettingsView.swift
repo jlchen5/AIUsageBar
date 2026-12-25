@@ -629,6 +629,31 @@ struct SettingsView: View {
                             .textFieldStyle(.roundedBorder)
                             .font(.system(size: 11.5, design: .monospaced))
                     }
+
+                    Divider()
+
+                    Toggle("Google Antigravity 实时配额 (官方 agy CLI)", isOn: $viewModel.config.enableAntigravityCLI)
+                        .font(.system(size: 12.5, weight: .medium))
+                    if viewModel.config.enableAntigravityCLI {
+                        TextField("agy 路径（留空自动查找 ~/.local/bin/agy）", text: $viewModel.config.antigravityCLIPath)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 11.5, design: .monospaced))
+                        HStack {
+                            Text(AntigravityCLIProvider.locateAgyBinary(customPath: viewModel.config.antigravityCLIPath) != nil
+                                 ? "已检测到 agy CLI，将通过 agy usage --json 同步 5h / 每周剩余配额"
+                                 : "尚未安装 agy CLI（安装并登录后可自动同步桌面端实时配额）")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("复制安装命令") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString("curl -fsSL https://antigravity.google/cli/install.sh | bash", forType: .string)
+                                savedBanner = "已复制 agy 安装命令，请粘贴到终端执行"
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                        }
+                    }
                 }
                 .padding(6)
             }

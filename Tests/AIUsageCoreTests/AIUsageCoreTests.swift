@@ -385,4 +385,48 @@ final class AIUsageCoreTests: XCTestCase {
         XCTAssertEqual(relay?.sourceFile, "~/.claude/settings.json")
         XCTAssertEqual(discovered.first { $0.target == .geminiGCPProject }?.secretValue, "my-gemini-gcp-project")
     }
+
+    func testAntigravityCLIJSONAndTextParsing() async {
+        let jsonOut = """
+        {
+          "plan": "Google AI Pro",
+          "windows": [
+            {"label": "Weekly Limit", "remainingPercent": 94, "resetsAt": "2027-01-01T08:00:00Z"},
+            {"label": "Five Hour Limit", "remainingPercent": 79, "resetsAt": "2026-12-25T14:00:00Z"}
+          ]
+        }
+        """
+        let jsonProvider = AntigravityCLIProvider { _, args in
+            if args.contains("--json") {
+                return (0, jsonOut, "")
+            }
+            return (1, "", "unsupported")
+        }
+        let jsonSnap = await jsonProvider.fetchUsage(now: fixedNow)
+        XCTAssertTrue(jsonSnap.status.isHealthy)
+        XCTAssertEqual(jsonSnap.quotas.count, 2)
+        // 5-hour window sorted first
+        XCTAssertEqual(jsonSnap.quotas[0].label, "5小时窗口")
+        XCTAssertEqual(jsonSnap.quotas[0].remainingPercent, 79.0, accuracy: 0.01)
+        XCTAssertEqual(jsonSnap.quotas[1].label, "每周窗口")
+        XCTAssertEqual(jsonSnap.quotas[1].remainingPercent, 94.0, accuracy: 0.01)
+
+        // Plain-text fallback when `--json` fails
+        let textOut = """
+        Gemini Models
+        Weekly Limit Remaining: 94%
+        Five Hour Limit Remaining: 79%
+        """
+        let textProvider = AntigravityCLIProvider { _, args in
+            if args.contains("--json") {
+                return (1, "", "unknown flag --json")
+            }
+            return (0, textOut, "")
+        }
+        let textSnap = await textProvider.fetchUsage(now: fixedNow)
+        XCTAssertTrue(textSnap.status.isHealthy)
+        XCTAssertEqual(textSnap.quotas.count, 2)
+        XCTAssertEqual(textSnap.quotas[0].remainingPercent, 79.0, accuracy: 0.01)
+        XCTAssertEqual(textSnap.quotas[1].remainingPercent, 94.0, accuracy: 0.01)
+    }
 }

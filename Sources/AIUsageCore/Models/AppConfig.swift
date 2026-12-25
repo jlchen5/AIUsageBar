@@ -205,6 +205,8 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var codexSessionsPath: String = "~/.codex/sessions"
     public var enableGeminiCLI: Bool = true
     public var geminiSessionsPath: String = "~/.gemini/tmp"
+    public var enableAntigravityCLI: Bool = true
+    public var antigravityCLIPath: String = ""
 
     // Official API billing / balance toggles
     public var enableOpenAIBilling: Bool = false
@@ -250,6 +252,8 @@ public struct AppConfig: Codable, Equatable, Sendable {
         case codexSessionsPath
         case enableGeminiCLI
         case geminiSessionsPath
+        case enableAntigravityCLI
+        case antigravityCLIPath
         case enableOpenAIBilling
         case openAIMonthlyBudgetUSD
         case enableAnthropicBilling
@@ -294,6 +298,8 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.codexSessionsPath = try c.decodeIfPresent(String.self, forKey: .codexSessionsPath) ?? "~/.codex/sessions"
         self.enableGeminiCLI = try c.decodeIfPresent(Bool.self, forKey: .enableGeminiCLI) ?? true
         self.geminiSessionsPath = try c.decodeIfPresent(String.self, forKey: .geminiSessionsPath) ?? "~/.gemini/tmp"
+        self.enableAntigravityCLI = try c.decodeIfPresent(Bool.self, forKey: .enableAntigravityCLI) ?? true
+        self.antigravityCLIPath = try c.decodeIfPresent(String.self, forKey: .antigravityCLIPath) ?? ""
         self.enableOpenAIBilling = try c.decodeIfPresent(Bool.self, forKey: .enableOpenAIBilling) ?? false
         self.openAIMonthlyBudgetUSD = try c.decodeIfPresent(Double.self, forKey: .openAIMonthlyBudgetUSD) ?? 100.0
         self.enableAnthropicBilling = try c.decodeIfPresent(Bool.self, forKey: .enableAnthropicBilling) ?? false

@@ -106,23 +106,29 @@ public enum LocalAIDiscovery {
             ))
         }
 
-        // 4. Google Antigravity
-        if let path = firstExisting([
+        // 4. Google Antigravity (App or `agy` CLI)
+        let agyBin = findInPATH("agy", fm: fm) ?? firstExisting([
+            "~/.local/bin/agy",
+            "/opt/homebrew/bin/agy",
+            "/usr/local/bin/agy"
+        ], fm: fm)
+        if let path = agyBin ?? firstExisting([
             "/Applications/Antigravity.app",
             "~/Applications/Antigravity.app",
-            "/opt/homebrew/bin/agy",
-            "/usr/local/bin/agy",
             "~/.gemini/antigravity"
-        ], fm: fm) ?? findInPATH("agy", fm: fm) {
+        ], fm: fm) {
+            let hasCLI = (agyBin != nil)
             found.append(DetectedAITool(
-                id: "antigravity",
+                id: "antigravity_cli",
                 name: "Google Antigravity",
-                kind: .desktopIDEOrApp,
+                kind: hasCLI ? .localCLIWithLogs : .desktopIDEOrApp,
                 symbolName: "sparkles",
-                accentHex: "#4285F4",
+                accentHex: "#2563EB",
                 detectedPath: path,
-                monitoringHint: "无公开外部 API，可一键添加订阅配额卡片辅助记录",
-                supportsAutoLogs: false
+                monitoringHint: hasCLI
+                    ? "已安装 agy CLI，可直接通过 agy usage --json 实时同步 5h / 每周配额"
+                    : "已安装桌面端；安装官方 agy CLI 登录后即可自动实时同步云端配额",
+                supportsAutoLogs: hasCLI
             ))
         }
 

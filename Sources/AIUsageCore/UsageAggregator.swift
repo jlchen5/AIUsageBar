@@ -396,6 +396,9 @@ public final class UsageEngine: Sendable {
         if config.enableGeminiCLI {
             providers.append(GeminiCLIProvider(sessionsRootPath: config.geminiSessionsPath))
         }
+        if config.enableAntigravityCLI {
+            providers.append(AntigravityCLIProvider(customBinaryPath: config.antigravityCLIPath))
+        }
         if config.enableOpenAIBilling {
             let key = secretStore.load(account: AppConfig.defaultKeychainOpenAIAdminKey)
             providers.append(OpenAIBillingProvider(
