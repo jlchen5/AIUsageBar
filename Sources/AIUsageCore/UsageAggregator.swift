@@ -267,19 +267,13 @@ public struct AggregatedUsageReport: Equatable, Sendable {
         customOrder: [String] = []
     ) -> [MenuBarProviderItem] {
         let ordered = orderedSnapshots(customOrder: customOrder)
-        let notHidden = ordered.filter { snap in
+        let visible = ordered.filter { snap in
             if hiddenIDs.contains(snap.id) { return false }
-            // Hide sub-group snapshots if parent `antigravity_cli` was hidden from menu bar
             if snap.id.hasPrefix("antigravity_") && hiddenIDs.contains("antigravity_cli") {
                 return false
             }
             return true
         }
-        // Avoid cluttering the top menu bar with `--` noData placeholders when live items exist
-        let hasLiveReady = notHidden.contains { $0.status.isHealthy }
-        let visible = hasLiveReady
-            ? notHidden.filter { if case .noData = $0.status { return false }; return true }
-            : notHidden
 
         return visible.map { snap in
             let text = Self.compactMetricText(for: snap, style: style, dailyBudgetUSD: dailyBudgetUSD)

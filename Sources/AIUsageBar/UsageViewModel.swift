@@ -7,6 +7,7 @@ import AIUsageCore
 public struct ManagedSoftwareItem: Identifiable, Equatable {
     public let id: String
     public let name: String
+    public let shortDescription: String
     public let brand: BrandIdentity
     public let category: ProviderCategory
     public let syncBadge: String
@@ -30,6 +31,7 @@ public final class UsageViewModel {
     public var detectedTools: [DetectedAITool] = []
     public var discoveredAPIs: [DiscoveredAPICredential] = []
     public var lastSyncTime: Date = .distantPast
+    public var menuBarRevision: Int = 0
 
     private let configStore: ConfigStore
     private let secretStore: SecretStoring
@@ -103,9 +105,11 @@ public final class UsageViewModel {
     }
 
     public func menuBarStripImage(isDarkMode: Bool) -> NSImage {
-        let items = config.menuBarLayoutMode == .allSelected ? menuBarItems : []
+        let isCompact = (config.menuBarLayoutMode == .compactSummary)
+        let items = isCompact ? [] : menuBarItems
         return MenuBarStripRenderer.render(
             items: items,
+            isCompactMode: isCompact,
             fallbackBrand: activeBrand,
             fallbackText: menuBarText,
             fallbackAlert: alertLevel,
@@ -130,6 +134,7 @@ public final class UsageViewModel {
             config.menuBarDisplayMode = .smartCostOrQuota
         }
         configStore.save(config)
+        menuBarRevision += 1
     }
 
     public var orderedSnapshots: [ProviderUsageSnapshot] {
@@ -166,11 +171,12 @@ public final class UsageViewModel {
             ManagedSoftwareItem(
                 id: "antigravity_cli",
                 name: "Google Antigravity (agy)",
+                shortDescription: "实时同步 Antigravity 桌面端 5h / 每周云端剩余配额",
                 brand: .antigravity,
                 category: .subscription,
                 syncBadge: AntigravityCLIProvider.locateAgyBinary(customPath: config.antigravityCLIPath) != nil
                     ? "agy CLI 实时同步"
-                    : "安装 agy CLI 后实时同步",
+                    : "需安装 agy CLI",
                 isInstalledLocally: detectedIDs.contains("antigravity_cli"),
                 isEnabled: config.enableAntigravityCLI,
                 isShownInMenuBar: isShownInMenuBar(providerId: "antigravity_cli"),
@@ -180,6 +186,7 @@ public final class UsageViewModel {
             ManagedSoftwareItem(
                 id: "claude_code",
                 name: "Claude Code",
+                shortDescription: "自动统计终端 claude 命令的本地对话 Token 与费用",
                 brand: .claude,
                 category: .localCLI,
                 syncBadge: "免 Key 自动同步",
@@ -192,6 +199,7 @@ public final class UsageViewModel {
             ManagedSoftwareItem(
                 id: "codex_cli",
                 name: "OpenAI Codex CLI",
+                shortDescription: "自动统计终端 codex 本地日志及 5h / 7d 限流进度",
                 brand: .openai,
                 category: .localCLI,
                 syncBadge: "免 Key 自动同步",
@@ -204,6 +212,7 @@ public final class UsageViewModel {
             ManagedSoftwareItem(
                 id: "gemini_cli",
                 name: "Gemini CLI",
+                shortDescription: "自动统计终端 gemini 命令的本地会话 Token 与费用",
                 brand: .gemini,
                 category: .localCLI,
                 syncBadge: "免 Key 自动同步",
@@ -216,6 +225,7 @@ public final class UsageViewModel {
             ManagedSoftwareItem(
                 id: "cursor",
                 name: "Cursor",
+                shortDescription: "通过 Session Cookie 自动同步快速请求剩余次数",
                 brand: .cursor,
                 category: .subscription,
                 syncBadge: hasSecret(account: AppConfig.defaultKeychainCursorCookie) ? "Cookie 自动同步" : "支持 Cookie 自动同步",
@@ -228,6 +238,7 @@ public final class UsageViewModel {
             ManagedSoftwareItem(
                 id: "gemini_api",
                 name: "Google Gemini API",
+                shortDescription: "通过 GCP Monitoring / gcloud 查询开发者接口请求量",
                 brand: .gemini,
                 category: .officialAPI,
                 syncBadge: "GCP / API 自动同步",
@@ -240,6 +251,7 @@ public final class UsageViewModel {
             ManagedSoftwareItem(
                 id: "openai_billing",
                 name: "OpenAI API 账单",
+                shortDescription: "通过组织 Admin Key 查询开发者平台真实账单",
                 brand: .openai,
                 category: .officialAPI,
                 syncBadge: "Admin Key 自动同步",
@@ -252,6 +264,7 @@ public final class UsageViewModel {
             ManagedSoftwareItem(
                 id: "anthropic_billing",
                 name: "Anthropic API 账单",
+                shortDescription: "通过组织 Admin Key 查询 Anthropic 平台真实账单",
                 brand: .claude,
                 category: .officialAPI,
                 syncBadge: "Admin Key 自动同步",
@@ -264,6 +277,7 @@ public final class UsageViewModel {
             ManagedSoftwareItem(
                 id: "deepseek_api",
                 name: "DeepSeek API 余额",
+                shortDescription: "通过 DeepSeek API Key 实时查询账户可用余额",
                 brand: .deepseek,
                 category: .officialAPI,
                 syncBadge: "API Key 自动同步",
@@ -276,6 +290,7 @@ public final class UsageViewModel {
             ManagedSoftwareItem(
                 id: "moonshot_api",
                 name: "Moonshot / Kimi 余额",
+                shortDescription: "通过 Moonshot API Key 实时查询现金与代金券余额",
                 brand: .moonshot,
                 category: .officialAPI,
                 syncBadge: "API Key 自动同步",
@@ -288,6 +303,7 @@ public final class UsageViewModel {
             ManagedSoftwareItem(
                 id: "openrouter",
                 name: "OpenRouter",
+                shortDescription: "实时同步 OpenRouter 今日消耗与账户剩余 Credits",
                 brand: .openrouter,
                 category: .aggregatorRelay,
                 syncBadge: "API Key 自动同步",
@@ -305,6 +321,7 @@ public final class UsageViewModel {
             items.append(ManagedSoftwareItem(
                 id: pid,
                 name: relay.name.isEmpty ? "中转站" : relay.name,
+                shortDescription: relay.baseURL.isEmpty ? "One API / New API 自定义中转站" : relay.baseURL,
                 brand: .relay,
                 category: .aggregatorRelay,
                 syncBadge: "中转站自动同步",
@@ -322,6 +339,7 @@ public final class UsageViewModel {
             items.append(ManagedSoftwareItem(
                 id: pid,
                 name: plan.name.isEmpty ? "自定义订阅" : plan.name,
+                shortDescription: "\(plan.providerLabel) · \(plan.cycle.displayName)手动追踪套餐",
                 brand: BrandIdentity.infer(id: pid, name: plan.name),
                 category: .subscription,
                 syncBadge: "周期自动重置",
@@ -356,12 +374,19 @@ public final class UsageViewModel {
     }
 
     public func setShownInMenuBar(_ shown: Bool, providerId: String) {
+        var nextHidden = config.hiddenFromMenuBarIDs
         if shown {
-            config.hiddenFromMenuBarIDs.removeAll { $0 == providerId }
-        } else if !config.hiddenFromMenuBarIDs.contains(providerId) {
-            config.hiddenFromMenuBarIDs.append(providerId)
+            nextHidden.removeAll { $0 == providerId }
+            // Ensure multi-app strip mode is active so individual checkboxes take effect immediately
+            if config.menuBarLayoutMode == .compactSummary {
+                config.menuBarLayoutMode = .allSelected
+            }
+        } else if !nextHidden.contains(providerId) {
+            nextHidden.append(providerId)
         }
+        config.hiddenFromMenuBarIDs = nextHidden
         configStore.save(config)
+        menuBarRevision += 1
     }
 
     public func setSoftwareEnabled(_ enabled: Bool, providerId: String) {
@@ -457,12 +482,14 @@ public final class UsageViewModel {
         enabledOrder.swapAt(idx, target)
         config.providerDisplayOrder = enabledOrder
         configStore.save(config)
+        menuBarRevision += 1
     }
 
     public func showAllEnabledInMenuBar() {
         config.hiddenFromMenuBarIDs = []
         config.menuBarLayoutMode = .allSelected
         configStore.save(config)
+        menuBarRevision += 1
         statusMessage = "已将所有已启用 AI 展示在顶部工具栏"
     }
 
@@ -798,6 +825,7 @@ public final class UsageViewModel {
             self.report = newReport
             self.lastSyncTime = newReport.updatedAt
             self.isRefreshing = false
+            self.menuBarRevision += 1
         }
     }
 
@@ -810,6 +838,7 @@ public final class UsageViewModel {
 
     public func saveConfigAndRefresh() {
         configStore.save(config)
+        menuBarRevision += 1
         startAutoRefreshLoop()
         Task {
             await refreshNow()

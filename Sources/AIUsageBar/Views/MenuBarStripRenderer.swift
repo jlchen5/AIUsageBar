@@ -8,16 +8,33 @@ import AIUsageCore
 enum MenuBarStripRenderer {
     static func render(
         items: [MenuBarProviderItem],
+        isCompactMode: Bool,
         fallbackBrand: BrandIdentity,
         fallbackText: String,
         fallbackAlert: UsageAlertLevel,
         isDarkMode: Bool
     ) -> NSImage {
+        let height: CGFloat = 20
+        let iconSize: CGFloat = 15.5
+
+        // In multi-app mode, if user unchecked EVERY item from the menu bar,
+        // show ONLY the clean AIUsageBar icon (no stale provider icon or numbers).
+        if !isCompactMode && items.isEmpty {
+            let icon = BrandIconRenderer.shared.menuBarIcon(for: .generic, alertLevel: .normal)
+            let img = NSImage(size: NSSize(width: iconSize + 4, height: height), flipped: false) { _ in
+                NSGraphicsContext.current?.imageInterpolation = .high
+                icon.draw(in: NSRect(x: 2, y: (height - iconSize) / 2.0, width: iconSize, height: iconSize))
+                return true
+            }
+            img.isTemplate = false
+            return img
+        }
+
         let displayItems: [MenuBarProviderItem]
-        if items.isEmpty {
+        if isCompactMode {
             displayItems = [
                 MenuBarProviderItem(
-                    id: "fallback",
+                    id: "compact",
                     name: fallbackBrand.displayName,
                     brand: fallbackBrand,
                     valueText: fallbackText,
@@ -28,8 +45,6 @@ enum MenuBarStripRenderer {
             displayItems = items
         }
 
-        let height: CGFloat = 20
-        let iconSize: CGFloat = 15.5
         let iconTextGap: CGFloat = 3.5
         let itemSpacing: CGFloat = 9.0
         let horizontalPad: CGFloat = 2.0

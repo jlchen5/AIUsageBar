@@ -109,47 +109,67 @@ struct SettingsView: View {
     // MARK: - Display Manager Tab
 
     private var displayManagerTab: some View {
-        let enabledCount = viewModel.managedSoftwareItems.filter(\.isEnabled).count
-        let toolbarCount = viewModel.managedSoftwareItems.filter { $0.isEnabled && $0.isShownInMenuBar }.count
+        let allItems = viewModel.managedSoftwareItems
+        let enabledItems = allItems.filter(\.isEnabled)
+        let disabledItems = allItems.filter { !$0.isEnabled }
+        let toolbarCount = enabledItems.filter(\.isShownInMenuBar).count
+        let _ = viewModel.menuBarRevision
 
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("配置需要展示的 AI 软件")
-                        .font(.system(size: 13.5, weight: .semibold))
-                    Text("已启用 \(enabledCount) 项监控，其中 \(toolbarCount) 项实时并排展示在 macOS 顶部工具栏。")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                HStack(spacing: 6) {
-                    Button {
-                        let count = viewModel.scanAndSyncLocalAPIs(applyImport: true)
-                        loadSecretDrafts()
-                        savedBanner = count > 0 ? "已自动同步 \(count) 项本机 API" : "已重新扫描本机 API"
-                    } label: {
-                        Label("自动获取 API", systemImage: "key.viewfinder")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-
-                    Button("全部展示在工具栏") {
-                        viewModel.showAllEnabledInMenuBar()
-                        savedBanner = "已将所有已启用 AI 展示在顶部工具栏"
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-            }
-
-            // Quick bar for toolbar layout + auto-sync
+            // Live Top Menu Bar Preview Card
             GroupBox {
-                VStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("顶部工具栏模式")
-                            .font(.system(size: 12, weight: .medium))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("顶部菜单栏实时预览")
+                                .font(.system(size: 12.5, weight: .semibold))
+                            Text("勾选下方「顶部栏」即可立即显示或隐藏（当前已固定 \(toolbarCount) 项）")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
                         Spacer()
-                        Picker("", selection: Binding(
+                        HStack(spacing: 6) {
+                            Button {
+                                let count = viewModel.scanAndSyncLocalAPIs(applyImport: true)
+                                loadSecretDrafts()
+                                savedBanner = count > 0 ? "已自动同步 \(count) 项本机 API" : "已重新扫描本机 API"
+                            } label: {
+                                Label("自动获取 API", systemImage: "key.viewfinder")
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+
+                            Button("全部显示") {
+                                viewModel.showAllEnabledInMenuBar()
+                                savedBanner = "已将所有已启用项固定到顶部工具栏"
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+
+                    // Simulated macOS menu bar strip preview
+                    HStack {
+                        Spacer()
+                        Image(nsImage: viewModel.menuBarStripImage(isDarkMode: true))
+                            .renderingMode(.original)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(Color(hex: "#161B22"))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .stroke(Color.white.opacity(0.12), lineWidth: 0.7)
+                            )
+                        Spacer()
+                    }
+
+                    Divider()
+
+                    HStack(spacing: 12) {
+                        Picker("模式", selection: Binding(
                             get: { viewModel.config.menuBarLayoutMode },
                             set: {
                                 viewModel.config.menuBarLayoutMode = $0
@@ -161,22 +181,18 @@ struct SettingsView: View {
                             }
                         }
                         .labelsHidden()
-                        .frame(width: 240)
-                    }
+                        .frame(width: 225)
 
-                    Divider()
+                        Spacer()
 
-                    HStack {
-                        Toggle("自动后台同步用量", isOn: Binding(
+                        Toggle("自动同步", isOn: Binding(
                             get: { viewModel.config.autoSyncEnabled },
                             set: {
                                 viewModel.config.autoSyncEnabled = $0
                                 viewModel.saveConfigAndRefresh()
                             }
                         ))
-                        .font(.system(size: 12, weight: .medium))
-
-                        Spacer()
+                        .font(.system(size: 11.5, weight: .medium))
 
                         if viewModel.config.autoSyncEnabled {
                             Picker("", selection: Binding(
@@ -187,61 +203,164 @@ struct SettingsView: View {
                                     viewModel.saveConfigAndRefresh()
                                 }
                             )) {
-                                Text("每 30 秒").tag(30)
-                                Text("每 1 分钟").tag(60)
-                                Text("每 5 分钟").tag(300)
-                                Text("每 15 分钟").tag(900)
-                                Text("每 30 分钟").tag(1800)
+                                Text("30秒").tag(30)
+                                Text("1分钟").tag(60)
+                                Text("5分钟").tag(300)
+                                Text("15分钟").tag(900)
+                                Text("30分钟").tag(1800)
                             }
                             .labelsHidden()
-                            .frame(width: 110)
+                            .frame(width: 78)
                         }
                     }
-
-                    Divider()
-
-                    Toggle("自动扫描并同步本机 API 配置（~/.zshrc、Claude/Codex/Gemini/gcloud 配置）", isOn: Binding(
-                        get: { viewModel.config.autoSyncLocalAPIs },
-                        set: {
-                            viewModel.config.autoSyncLocalAPIs = $0
-                            if $0 {
-                                _ = viewModel.scanAndSyncLocalAPIs(applyImport: true)
-                                loadSecretDrafts()
-                            } else {
-                                viewModel.saveConfigAndRefresh()
-                            }
-                        }
-                    ))
-                    .font(.system(size: 11.5))
                 }
                 .padding(6)
             }
 
+            // Section 1: Enabled Providers (clear separation & controls)
             HStack {
-                Text("AI 软件列表（勾选「监控」采集数据，勾选「工具栏」固定到顶部栏）")
-                    .font(.system(size: 11.5, weight: .medium))
+                Text("已启用监控（\(enabledItems.count)）")
+                    .font(.system(size: 12.5, weight: .semibold))
+                Spacer()
+                Text("↑↓ 调整工具栏顺序 · 勾选「顶部栏」立即生效")
+                    .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
+            }
+
+            if enabledItems.isEmpty {
+                GroupBox {
+                    Text("当前尚未启用任何 AI 监控，请从下方列表中点击「+ 启用」。")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(12)
+                }
+            } else {
+                VStack(spacing: 8) {
+                    let enabledIDs = enabledItems.map(\.id)
+                    ForEach(enabledItems) { item in
+                        GroupBox {
+                            HStack(spacing: 10) {
+                                BrandIconView(brand: item.brand, size: 30)
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Text(item.name)
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .lineLimit(1)
+
+                                        if let preview = item.livePreview {
+                                            Text(preview)
+                                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                                .lineLimit(1)
+                                                .fixedSize()
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 1.5)
+                                                .background(Capsule().fill(Color.accentColor.opacity(0.15)))
+                                                .foregroundStyle(Color.accentColor)
+                                        }
+                                    }
+
+                                    Text(item.shortDescription)
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+
+                                Spacer(minLength: 8)
+
+                                if let pos = enabledIDs.firstIndex(of: item.id) {
+                                    HStack(spacing: 2) {
+                                        Button {
+                                            viewModel.moveProvider(providerId: item.id, direction: -1)
+                                        } label: {
+                                            Image(systemName: "chevron.up")
+                                                .font(.system(size: 10, weight: .semibold))
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .disabled(pos == 0)
+
+                                        Button {
+                                            viewModel.moveProvider(providerId: item.id, direction: 1)
+                                        } label: {
+                                            Image(systemName: "chevron.down")
+                                                .font(.system(size: 10, weight: .semibold))
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .disabled(pos == enabledIDs.count - 1)
+                                    }
+                                }
+
+                                Toggle("顶部栏", isOn: Binding(
+                                    get: { item.isShownInMenuBar },
+                                    set: { newVal in
+                                        viewModel.setShownInMenuBar(newVal, providerId: item.id)
+                                        savedBanner = newVal ? "已在顶部工具栏显示 \(item.name)" : "已从顶部工具栏隐藏 \(item.name)"
+                                    }
+                                ))
+                                .toggleStyle(.checkbox)
+                                .font(.system(size: 11, weight: .medium))
+                                .fixedSize()
+
+                                Button("配置") {
+                                    activeTab = item.configTabTarget
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+
+                                Button("停用") {
+                                    viewModel.setSoftwareEnabled(false, providerId: item.id)
+                                    savedBanner = "已停用 \(item.name)"
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+                                .foregroundStyle(.secondary)
+
+                                if viewModel.canDeleteSoftware(providerId: item.id) {
+                                    Button(role: .destructive) {
+                                        viewModel.deleteSoftware(providerId: item.id)
+                                        savedBanner = "已删除 \(item.name)"
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.system(size: 11))
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .help("删除该自定义配置")
+                                }
+                            }
+                            .padding(4)
+                        }
+                    }
+                }
+            }
+
+            Divider()
+
+            // Section 2: Available (not enabled yet)
+            HStack {
+                Text("更多可添加的 AI 软件（\(disabledItems.count)）")
+                    .font(.system(size: 12.5, weight: .semibold))
                 Spacer()
                 Button {
                     activeTab = .discovered
                 } label: {
-                    Label("扫描本机", systemImage: "magnifyingglass")
+                    Label("本机检测详情", systemImage: "magnifyingglass")
                         .font(.system(size: 11))
                 }
                 .buttonStyle(.borderless)
             }
 
-            VStack(spacing: 8) {
-                let enabledIDs = viewModel.managedSoftwareItems.filter(\.isEnabled).map(\.id)
-                ForEach(viewModel.managedSoftwareItems) { item in
+            VStack(spacing: 6) {
+                ForEach(disabledItems) { item in
                     GroupBox {
                         HStack(spacing: 10) {
-                            BrandIconView(brand: item.brand, size: 28)
+                            BrandIconView(brand: item.brand, size: 26)
+                                .opacity(0.85)
 
                             VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 5) {
+                                HStack(spacing: 6) {
                                     Text(item.name)
-                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .font(.system(size: 12.5, weight: .medium))
                                         .lineLimit(1)
                                     if item.isInstalledLocally {
                                         Text("本机已装")
@@ -253,68 +372,30 @@ struct SettingsView: View {
                                             .background(Capsule().fill(Color.green.opacity(0.15)))
                                             .foregroundStyle(.green)
                                     }
-                                    if let preview = item.livePreview, item.isEnabled {
-                                        Text(preview)
-                                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                            .lineLimit(1)
-                                            .fixedSize()
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 1.5)
-                                            .background(Capsule().fill(Color.accentColor.opacity(0.14)))
-                                            .foregroundStyle(Color.accentColor)
-                                    }
+                                    Text(item.category.displayName)
+                                        .font(.system(size: 9))
+                                        .lineLimit(1)
+                                        .fixedSize()
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(Capsule().fill(Color.primary.opacity(0.06)))
+                                        .foregroundStyle(.secondary)
                                 }
-                                Text("\(item.category.displayName) · \(item.syncBadge)")
+                                Text(item.shortDescription)
                                     .font(.system(size: 10.5))
                                     .foregroundStyle(.secondary)
+                                    .lineLimit(1)
                             }
 
-                            Spacer()
+                            Spacer(minLength: 8)
 
-                            if item.isEnabled, let pos = enabledIDs.firstIndex(of: item.id) {
-                                HStack(spacing: 2) {
-                                    Button {
-                                        viewModel.moveProvider(providerId: item.id, direction: -1)
-                                    } label: {
-                                        Image(systemName: "chevron.up")
-                                            .font(.system(size: 10))
-                                    }
-                                    .buttonStyle(.borderless)
-                                    .disabled(pos == 0)
-
-                                    Button {
-                                        viewModel.moveProvider(providerId: item.id, direction: 1)
-                                    } label: {
-                                        Image(systemName: "chevron.down")
-                                            .font(.system(size: 10))
-                                    }
-                                    .buttonStyle(.borderless)
-                                    .disabled(pos == enabledIDs.count - 1)
-                                }
+                            Button("+ 启用") {
+                                viewModel.setSoftwareEnabled(true, providerId: item.id)
+                                viewModel.setShownInMenuBar(true, providerId: item.id)
+                                savedBanner = "已启用并显示 \(item.name)"
                             }
-
-                            Toggle("工具栏", isOn: Binding(
-                                get: { item.isShownInMenuBar },
-                                set: { viewModel.setShownInMenuBar($0, providerId: item.id) }
-                            ))
-                            .toggleStyle(.checkbox)
-                            .font(.system(size: 11))
-                            .disabled(!item.isEnabled)
-                            .help("在 macOS 顶部菜单栏显示该 AI 的图标与实时用量")
-
-                            Toggle("", isOn: Binding(
-                                get: { item.isEnabled },
-                                set: { viewModel.setSoftwareEnabled($0, providerId: item.id) }
-                            ))
-                            .labelsHidden()
-                            .toggleStyle(.switch)
+                            .buttonStyle(.borderedProminent)
                             .controlSize(.small)
-
-                            Button("配置") {
-                                activeTab = item.configTabTarget
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.mini)
 
                             if viewModel.canDeleteSoftware(providerId: item.id) {
                                 Button(role: .destructive) {
@@ -325,7 +406,6 @@ struct SettingsView: View {
                                         .font(.system(size: 11))
                                 }
                                 .buttonStyle(.borderless)
-                                .help("删除该自定义配置")
                             }
                         }
                         .padding(3)

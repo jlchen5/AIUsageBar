@@ -67,6 +67,7 @@ struct MenuBarLabelView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let _ = viewModel.menuBarRevision
         Image(nsImage: viewModel.menuBarStripImage(isDarkMode: colorScheme == .dark))
             .renderingMode(.original)
     }

@@ -433,7 +433,7 @@ final class AIUsageCoreTests: XCTestCase {
         XCTAssertEqual(unifiedSnap.quotas[2].label, "Claude/GPT · 5小时窗口")
         XCTAssertEqual(unifiedSnap.quotas[2].remainingPercent, 100.0, accuracy: 0.01)
 
-        // Ensure menu bar shows 1-to-1 Antigravity item and hides noData placeholders
+        // Strict WYSIWYG: menu bar shows exactly what is not in hiddenIDs
         let emptySnap = ProviderUsageSnapshot(
             id: "gemini_cli",
             name: "Gemini CLI",
@@ -443,10 +443,16 @@ final class AIUsageCoreTests: XCTestCase {
             status: .noData("no logs")
         )
         let mixedReport = AggregatedUsageReport(snapshots: [emptySnap, unifiedSnap], updatedAt: fixedNow, calendar: utcCalendar)
-        let barItems = mixedReport.menuBarItems(style: .both, dailyBudgetUSD: 20.0)
-        XCTAssertEqual(barItems.map(\.id), ["antigravity_cli"])
-        XCTAssertEqual(barItems[0].brand, .antigravity)
-        XCTAssertEqual(barItems[0].valueText, "62%·91%")
+        let bothChecked = mixedReport.menuBarItems(style: .both, dailyBudgetUSD: 20.0)
+        XCTAssertEqual(bothChecked.map(\.id), ["gemini_cli", "antigravity_cli"])
+
+        let onlyAntigravity = mixedReport.menuBarItems(style: .both, dailyBudgetUSD: 20.0, hiddenIDs: ["gemini_cli"])
+        XCTAssertEqual(onlyAntigravity.map(\.id), ["antigravity_cli"])
+        XCTAssertEqual(onlyAntigravity[0].brand, .antigravity)
+        XCTAssertEqual(onlyAntigravity[0].valueText, "62%·91%")
+
+        let noneChecked = mixedReport.menuBarItems(style: .both, dailyBudgetUSD: 20.0, hiddenIDs: ["gemini_cli", "antigravity_cli"])
+        XCTAssertTrue(noneChecked.isEmpty)
 
         // Plain-text fallback when `--json` fails
         let textOut = """
