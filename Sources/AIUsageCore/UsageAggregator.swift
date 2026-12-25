@@ -1,0 +1,298 @@
+import Foundation
+
+public enum UsageAlertLevel: Equatable, Sendable {
+    case normal
+    case warning
+    case critical
+}
+
+public struct AggregatedUsageReport: Equatable, Sendable {
+    public let snapshots: [ProviderUsageSnapshot]
+    public let updatedAt: Date
+    public let totalTodayCostUSD: Double
+    public let totalMonthCostUSD: Double
+    public let totalRemainingBalanceUSD: Double?
+    public let totalTodayTokens: Int
+    public let combinedSevenDayHistory: [DailySpendPoint]
+    public let primaryQuota: QuotaWindow?
+
+    public init(
+        snapshots: [ProviderUsageSnapshot],
+        updatedAt: Date = Date(),
+        calendar: Calendar = .current
+    ) {
+        self.snapshots = snapshots
+        self.updatedAt = updatedAt
+
+        var todayCost = 0.0
+        var monthCost = 0.0
+        var balanceSum = 0.0
+        var hasBalance = false
+        var todayTokens = 0
+
+        var dailyMap: [String: (cost: Double, tokens: Int)] = [:]
+        var chosenQuota: QuotaWindow?
+
+        for snap in snapshots {
+            guard snap.status.isHealthy else { continue }
+            if let c = snap.todayCostUSD {
+                todayCost += c
+            }
+            if let m = snap.monthCostUSD {
+                monthCost += m
+            }
+            if let b = snap.remainingBalanceUSD {
+                balanceSum += b
+                hasBalance = true
+            }
+            if let t = snap.todayTokens {
+                todayTokens += t.totalTokens
+            }
+
+            for point in snap.dailyHistory {
+                let prev = dailyMap[point.dateKey] ?? (0.0, 0)
+                dailyMap[point.dateKey] = (prev.cost + point.costUSD, prev.tokens + point.tokens)
+            }
+
+            // Prefer subscription or rate-limit quotas first as the menu bar primary quota
+            if chosenQuota == nil, let q = snap.primaryQuota, snap.category == .subscription || snap.id == "codex_cli" {
+                chosenQuota = q
+            }
+        }
+
+        if chosenQuota == nil {
+            chosenQuota = snapshots.first(where: { $0.status.isHealthy && $0.primaryQuota != nil })?.primaryQuota
+        }
+
+        self.totalTodayCostUSD = todayCost
+        self.totalMonthCostUSD = monthCost
+        self.totalRemainingBalanceUSD = hasBalance ? balanceSum : nil
+        self.totalTodayTokens = todayTokens
+        self.combinedSevenDayHistory = ClaudeCodeProvider.buildSevenDayHistory(from: dailyMap, now: updatedAt, calendar: calendar)
+        self.primaryQuota = chosenQuota
+    }
+
+    public func remainingPercentValue(dailyBudgetUSD: Double) -> Double? {
+        if let quota = primaryQuota {
+            return quota.remainingFraction
+        }
+        if dailyBudgetUSD > 0 {
+            return max(0, 1.0 - (totalTodayCostUSD / dailyBudgetUSD))
+        }
+        return nil
+    }
+
+    public func menuBarText(
+        style: PrimaryMetricStyle,
+        mode: MenuBarDisplayMode = .smartCostOrQuota,
+        dailyBudgetUSD: Double = 20.0
+    ) -> String {
+        // Explicit secondary modes override primary style when selected
+        switch mode {
+        case .remainingBalance:
+            if let bal = totalRemainingBalanceUSD {
+                return UsageFormatter.compactCurrency(bal)
+            }
+            return "$--"
+        case .todayTokens:
+            return UsageFormatter.tokens(totalTodayTokens)
+        case .todayCost:
+            return UsageFormatter.compactCurrency(totalTodayCostUSD)
+        case .primaryQuotaRemaining:
+            if let rem = remainingPercentValue(dailyBudgetUSD: dailyBudgetUSD) {
+                return UsageFormatter.percent(rem)
+            }
+            return "--%"
+        case .costAndQuota:
+            let costStr = UsageFormatter.compactCurrency(totalTodayCostUSD)
+            if let rem = remainingPercentValue(dailyBudgetUSD: dailyBudgetUSD) {
+                return "\(costStr) · \(UsageFormatter.percent(rem))"
+            }
+            return costStr
+        case .smartCostOrQuota:
+            let costStr = UsageFormatter.compactCurrency(totalTodayCostUSD)
+            let pctStr = remainingPercentValue(dailyBudgetUSD: dailyBudgetUSD).map { UsageFormatter.percent($0) }
+            switch style {
+            case .amount:
+                if totalTodayCostUSD > 0 { return costStr }
+                if let bal = totalRemainingBalanceUSD { return UsageFormatter.compactCurrency(bal) }
+                return costStr
+            case .percentage:
+                return pctStr ?? "--%"
+            case .both:
+                if let pctStr {
+                    return "\(costStr) · \(pctStr)"
+                }
+                return costStr
+            }
+        }
+    }
+
+    public func menuBarText(mode: MenuBarDisplayMode, dailyBudgetUSD: Double = 20.0) -> String {
+        switch mode {
+        case .smartCostOrQuota:
+            if totalTodayCostUSD > 0 {
+                return UsageFormatter.compactCurrency(totalTodayCostUSD)
+            }
+            if let quota = primaryQuota {
+                return UsageFormatter.percent(quota.remainingFraction)
+            }
+            if let bal = totalRemainingBalanceUSD {
+                return UsageFormatter.compactCurrency(bal)
+            }
+            return "$0.00"
+
+        case .todayCost:
+            return UsageFormatter.compactCurrency(totalTodayCostUSD)
+
+        case .primaryQuotaRemaining:
+            if let rem = remainingPercentValue(dailyBudgetUSD: dailyBudgetUSD) {
+                return UsageFormatter.percent(rem)
+            }
+            return "--%"
+
+        case .costAndQuota:
+            let costStr = UsageFormatter.compactCurrency(totalTodayCostUSD)
+            if let rem = remainingPercentValue(dailyBudgetUSD: dailyBudgetUSD) {
+                return "\(costStr) · \(UsageFormatter.percent(rem))"
+            }
+            return costStr
+
+        case .remainingBalance:
+            if let bal = totalRemainingBalanceUSD {
+                return UsageFormatter.compactCurrency(bal)
+            }
+            return "$--"
+
+        case .todayTokens:
+            return UsageFormatter.tokens(totalTodayTokens)
+        }
+    }
+
+    public func alertLevel(dailyBudgetUSD: Double) -> UsageAlertLevel {
+        var maxUsageFraction = 0.0
+        if dailyBudgetUSD > 0 {
+            maxUsageFraction = max(maxUsageFraction, totalTodayCostUSD / dailyBudgetUSD)
+        }
+        if let quota = primaryQuota {
+            maxUsageFraction = max(maxUsageFraction, quota.usedFraction)
+        }
+        if maxUsageFraction >= 0.95 {
+            return .critical
+        }
+        if maxUsageFraction >= 0.80 {
+            return .warning
+        }
+        return .normal
+    }
+}
+
+public final class UsageEngine: Sendable {
+    private let secretStore: SecretStoring
+    private let httpClient: HTTPFetching
+
+    public init(
+        secretStore: SecretStoring = KeychainStore(),
+        httpClient: HTTPFetching = URLSessionHTTPClient()
+    ) {
+        self.secretStore = secretStore
+        self.httpClient = httpClient
+    }
+
+    public func buildProviders(from config: AppConfig) -> [any UsageProvider] {
+        var providers: [any UsageProvider] = []
+
+        if config.enableClaudeCode {
+            providers.append(ClaudeCodeProvider(projectsPath: config.claudeProjectsPath))
+        }
+        if config.enableCodexCLI {
+            providers.append(CodexCLIProvider(sessionsPath: config.codexSessionsPath))
+        }
+        if config.enableGeminiCLI {
+            providers.append(GeminiCLIProvider(sessionsRootPath: config.geminiSessionsPath))
+        }
+        if config.enableOpenAIBilling {
+            let key = secretStore.load(account: AppConfig.defaultKeychainOpenAIAdminKey)
+            providers.append(OpenAIBillingProvider(
+                apiKey: key,
+                monthlyBudgetUSD: config.openAIMonthlyBudgetUSD,
+                httpClient: httpClient
+            ))
+        }
+        if config.enableAnthropicBilling {
+            let key = secretStore.load(account: AppConfig.defaultKeychainAnthropicAdminKey)
+            providers.append(AnthropicBillingProvider(
+                adminKey: key,
+                monthlyBudgetUSD: config.anthropicMonthlyBudgetUSD,
+                httpClient: httpClient
+            ))
+        }
+        if config.enableGeminiAPI {
+            let key = secretStore.load(account: AppConfig.defaultKeychainGeminiAPIKey)
+            let token = secretStore.load(account: AppConfig.defaultKeychainGeminiGCPToken)
+            providers.append(GeminiAPIProvider(
+                apiKey: key,
+                gcpProjectId: config.geminiGCPProjectId,
+                gcpAccessToken: token,
+                dailyRequestLimit: config.geminiDailyRequestLimit,
+                httpClient: httpClient
+            ))
+        }
+        if config.enableDeepSeek {
+            let key = secretStore.load(account: AppConfig.defaultKeychainDeepSeekKey)
+            providers.append(DeepSeekProvider(apiKey: key, httpClient: httpClient))
+        }
+        if config.enableMoonshot {
+            let key = secretStore.load(account: AppConfig.defaultKeychainMoonshotKey)
+            providers.append(MoonshotProvider(apiKey: key, httpClient: httpClient))
+        }
+        if config.enableOpenRouter {
+            let key = secretStore.load(account: AppConfig.defaultKeychainOpenRouterKey)
+            providers.append(OpenRouterProvider(apiKey: key, httpClient: httpClient))
+        }
+        for relay in config.relays where relay.isEnabled {
+            let key = secretStore.load(account: relay.keychainAccount)
+            providers.append(RelayAPIProvider(config: relay, apiKey: key, httpClient: httpClient))
+        }
+        if config.enableCursor {
+            let cookie = secretStore.load(account: AppConfig.defaultKeychainCursorCookie)
+            providers.append(CursorProvider(
+                sessionCookie: cookie,
+                manualUsedRequests: config.cursorManualUsedRequests,
+                manualMaxRequests: config.cursorManualMaxRequests,
+                httpClient: httpClient
+            ))
+        }
+        for plan in config.customSubscriptions where plan.isEnabled {
+            providers.append(SubscriptionTrackerProvider(plan: plan))
+        }
+
+        return providers
+    }
+
+    public func refresh(config: AppConfig, now: Date = Date()) async -> AggregatedUsageReport {
+        let providers = buildProviders(from: config)
+        guard !providers.isEmpty else {
+            return AggregatedUsageReport(snapshots: [], updatedAt: now)
+        }
+
+        let orderedResults: [(Int, ProviderUsageSnapshot)] = await withTaskGroup(of: (Int, ProviderUsageSnapshot).self) { group in
+            for (index, provider) in providers.enumerated() {
+                group.addTask {
+                    let snapshot = await provider.fetchUsage(now: now)
+                    return (index, snapshot)
+                }
+            }
+            var collected: [(Int, ProviderUsageSnapshot)] = []
+            for await item in group {
+                collected.append(item)
+            }
+            return collected.sorted { $0.0 < $1.0 }
+        }
+
+        return AggregatedUsageReport(
+            snapshots: orderedResults.map(\.1),
+            updatedAt: now
+        )
+    }
+}

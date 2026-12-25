@@ -1,0 +1,297 @@
+import Foundation
+
+public enum PrimaryMetricStyle: String, Codable, CaseIterable, Sendable, Identifiable {
+    case amount = "amount"
+    case percentage = "percentage"
+    case both = "both"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .amount: return "显示金额 ($)"
+        case .percentage: return "显示百分比 (%)"
+        case .both: return "金额 + 百分比"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .amount: return "$"
+        case .percentage: return "%"
+        case .both: return "$·%"
+        }
+    }
+}
+
+public enum MenuBarDisplayMode: String, Codable, CaseIterable, Sendable, Identifiable {
+    case smartCostOrQuota = "smart"
+    case todayCost = "today_cost"
+    case primaryQuotaRemaining = "quota_remaining"
+    case costAndQuota = "cost_and_quota"
+    case remainingBalance = "remaining_balance"
+    case todayTokens = "today_tokens"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .smartCostOrQuota: return "智能显示（今日费用 / 额度%）"
+        case .todayCost: return "今日费用 ($)"
+        case .primaryQuotaRemaining: return "主套餐剩余额度 (%)"
+        case .costAndQuota: return "今日费用 + 剩余额度"
+        case .remainingBalance: return "账户总余额 ($)"
+        case .todayTokens: return "今日 Token 总量"
+        }
+    }
+}
+
+public enum SubscriptionCycle: String, Codable, CaseIterable, Sendable, Identifiable {
+    case fiveHours = "5h"
+    case daily = "daily"
+    case weekly = "weekly"
+    case monthly = "monthly"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .fiveHours: return "每 5 小时"
+        case .daily: return "每日"
+        case .weekly: return "每周"
+        case .monthly: return "每月"
+        }
+    }
+
+    public func nextResetDate(from anchor: Date, now: Date = Date(), calendar: Calendar = .current) -> Date {
+        switch self {
+        case .fiveHours:
+            var next = anchor.addingTimeInterval(5 * 3600)
+            while next <= now {
+                next = next.addingTimeInterval(5 * 3600)
+            }
+            return next
+        case .daily:
+            return calendar.nextDate(
+                after: now,
+                matching: DateComponents(hour: 0, minute: 0, second: 0),
+                matchingPolicy: .nextTime
+            ) ?? now.addingTimeInterval(24 * 3600)
+        case .weekly:
+            var next = anchor
+            while next <= now {
+                next = calendar.date(byAdding: .day, value: 7, to: next) ?? next.addingTimeInterval(7 * 86400)
+            }
+            return next
+        case .monthly:
+            let day = calendar.component(.day, from: anchor)
+            let clampedDay = min(max(day, 1), 28)
+            var comps = calendar.dateComponents([.year, .month], from: now)
+            comps.day = clampedDay
+            comps.hour = 0
+            comps.minute = 0
+            comps.second = 0
+            if let candidate = calendar.date(from: comps), candidate > now {
+                return candidate
+            }
+            if let nextMonth = calendar.date(byAdding: .month, value: 1, to: calendar.date(from: comps) ?? now) {
+                return nextMonth
+            }
+            return now.addingTimeInterval(30 * 86400)
+        }
+    }
+}
+
+public struct RelayConfig: Identifiable, Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var baseURL: String
+    public var userId: String // Optional, needed by some New API /api/user/self deployments
+    public var quotaPerDollar: Double // Standard One API / New API = 500_000
+    public var isEnabled: Bool
+
+    public init(
+        id: String = UUID().uuidString,
+        name: String = "中转站 (New API)",
+        baseURL: String = "",
+        userId: String = "",
+        quotaPerDollar: Double = 500_000,
+        isEnabled: Bool = true
+    ) {
+        self.id = id
+        self.name = name
+        self.baseURL = baseURL
+        self.userId = userId
+        self.quotaPerDollar = quotaPerDollar
+        self.isEnabled = isEnabled
+    }
+
+    public var keychainAccount: String {
+        "relay_api_key_\(id)"
+    }
+}
+
+public struct SubscriptionPlanConfig: Identifiable, Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var providerLabel: String
+    public var cycle: SubscriptionCycle
+    public var quotaLimit: Double
+    public var usedCount: Double
+    public var unit: String
+    public var cycleAnchorDate: Date
+    public var isEnabled: Bool
+
+    public init(
+        id: String = UUID().uuidString,
+        name: String,
+        providerLabel: String = "订阅套餐",
+        cycle: SubscriptionCycle = .monthly,
+        quotaLimit: Double = 500,
+        usedCount: Double = 0,
+        unit: String = "次",
+        cycleAnchorDate: Date = Date(),
+        isEnabled: Bool = true
+    ) {
+        self.id = id
+        self.name = name
+        self.providerLabel = providerLabel
+        self.cycle = cycle
+        self.quotaLimit = quotaLimit
+        self.usedCount = usedCount
+        self.unit = unit
+        self.cycleAnchorDate = cycleAnchorDate
+        self.isEnabled = isEnabled
+    }
+}
+
+public struct AppConfig: Codable, Equatable, Sendable {
+    // Menu bar & general settings
+    public var hasPerformedInitialAutoDetect: Bool = false
+    public var primaryMetricStyle: PrimaryMetricStyle = .amount
+    public var menuBarDisplayMode: MenuBarDisplayMode = .smartCostOrQuota
+    public var refreshIntervalMinutes: Int = 5
+    public var dailyBudgetUSD: Double = 20.0
+    public var showZeroActivityProviders: Bool = true
+
+    // Local CLI toggles
+    public var enableClaudeCode: Bool = true
+    public var claudeProjectsPath: String = "~/.claude/projects"
+    public var enableCodexCLI: Bool = true
+    public var codexSessionsPath: String = "~/.codex/sessions"
+    public var enableGeminiCLI: Bool = true
+    public var geminiSessionsPath: String = "~/.gemini/tmp"
+
+    // Official API billing / balance toggles
+    public var enableOpenAIBilling: Bool = false
+    public var openAIMonthlyBudgetUSD: Double = 100.0
+    public var enableAnthropicBilling: Bool = false
+    public var anthropicMonthlyBudgetUSD: Double = 100.0
+    public var enableGeminiAPI: Bool = false
+    public var geminiGCPProjectId: String = ""
+    public var geminiDailyRequestLimit: Int = 1500
+    public var enableDeepSeek: Bool = false
+    public var enableMoonshot: Bool = false
+
+    // Aggregators & relays
+    public var enableOpenRouter: Bool = false
+    public var relays: [RelayConfig] = []
+
+    // Cursor & custom subscription plans
+    public var enableCursor: Bool = false
+    public var cursorManualUsedRequests: Int = 0
+    public var cursorManualMaxRequests: Int = 500
+    public var customSubscriptions: [SubscriptionPlanConfig] = []
+
+    public init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case hasPerformedInitialAutoDetect
+        case primaryMetricStyle
+        case menuBarDisplayMode
+        case refreshIntervalMinutes
+        case dailyBudgetUSD
+        case showZeroActivityProviders
+        case enableClaudeCode
+        case claudeProjectsPath
+        case enableCodexCLI
+        case codexSessionsPath
+        case enableGeminiCLI
+        case geminiSessionsPath
+        case enableOpenAIBilling
+        case openAIMonthlyBudgetUSD
+        case enableAnthropicBilling
+        case anthropicMonthlyBudgetUSD
+        case enableGeminiAPI
+        case geminiGCPProjectId
+        case geminiDailyRequestLimit
+        case enableDeepSeek
+        case enableMoonshot
+        case enableOpenRouter
+        case relays
+        case enableCursor
+        case cursorManualUsedRequests
+        case cursorManualMaxRequests
+        case customSubscriptions
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.hasPerformedInitialAutoDetect = try c.decodeIfPresent(Bool.self, forKey: .hasPerformedInitialAutoDetect) ?? false
+        self.primaryMetricStyle = try c.decodeIfPresent(PrimaryMetricStyle.self, forKey: .primaryMetricStyle) ?? .amount
+        self.menuBarDisplayMode = try c.decodeIfPresent(MenuBarDisplayMode.self, forKey: .menuBarDisplayMode) ?? .smartCostOrQuota
+        self.refreshIntervalMinutes = try c.decodeIfPresent(Int.self, forKey: .refreshIntervalMinutes) ?? 5
+        self.dailyBudgetUSD = try c.decodeIfPresent(Double.self, forKey: .dailyBudgetUSD) ?? 20.0
+        self.showZeroActivityProviders = try c.decodeIfPresent(Bool.self, forKey: .showZeroActivityProviders) ?? true
+        self.enableClaudeCode = try c.decodeIfPresent(Bool.self, forKey: .enableClaudeCode) ?? true
+        self.claudeProjectsPath = try c.decodeIfPresent(String.self, forKey: .claudeProjectsPath) ?? "~/.claude/projects"
+        self.enableCodexCLI = try c.decodeIfPresent(Bool.self, forKey: .enableCodexCLI) ?? true
+        self.codexSessionsPath = try c.decodeIfPresent(String.self, forKey: .codexSessionsPath) ?? "~/.codex/sessions"
+        self.enableGeminiCLI = try c.decodeIfPresent(Bool.self, forKey: .enableGeminiCLI) ?? true
+        self.geminiSessionsPath = try c.decodeIfPresent(String.self, forKey: .geminiSessionsPath) ?? "~/.gemini/tmp"
+        self.enableOpenAIBilling = try c.decodeIfPresent(Bool.self, forKey: .enableOpenAIBilling) ?? false
+        self.openAIMonthlyBudgetUSD = try c.decodeIfPresent(Double.self, forKey: .openAIMonthlyBudgetUSD) ?? 100.0
+        self.enableAnthropicBilling = try c.decodeIfPresent(Bool.self, forKey: .enableAnthropicBilling) ?? false
+        self.anthropicMonthlyBudgetUSD = try c.decodeIfPresent(Double.self, forKey: .anthropicMonthlyBudgetUSD) ?? 100.0
+        self.enableGeminiAPI = try c.decodeIfPresent(Bool.self, forKey: .enableGeminiAPI) ?? false
+        self.geminiGCPProjectId = try c.decodeIfPresent(String.self, forKey: .geminiGCPProjectId) ?? ""
+        self.geminiDailyRequestLimit = try c.decodeIfPresent(Int.self, forKey: .geminiDailyRequestLimit) ?? 1500
+        self.enableDeepSeek = try c.decodeIfPresent(Bool.self, forKey: .enableDeepSeek) ?? false
+        self.enableMoonshot = try c.decodeIfPresent(Bool.self, forKey: .enableMoonshot) ?? false
+        self.enableOpenRouter = try c.decodeIfPresent(Bool.self, forKey: .enableOpenRouter) ?? false
+        self.relays = try c.decodeIfPresent([RelayConfig].self, forKey: .relays) ?? []
+        self.enableCursor = try c.decodeIfPresent(Bool.self, forKey: .enableCursor) ?? false
+        self.cursorManualUsedRequests = try c.decodeIfPresent(Int.self, forKey: .cursorManualUsedRequests) ?? 0
+        self.cursorManualMaxRequests = try c.decodeIfPresent(Int.self, forKey: .cursorManualMaxRequests) ?? 500
+        self.customSubscriptions = try c.decodeIfPresent([SubscriptionPlanConfig].self, forKey: .customSubscriptions) ?? []
+    }
+
+    public static let defaultKeychainOpenAIAdminKey = "openai_admin_api_key"
+    public static let defaultKeychainAnthropicAdminKey = "anthropic_admin_api_key"
+    public static let defaultKeychainGeminiAPIKey = "gemini_api_key"
+    public static let defaultKeychainGeminiGCPToken = "gemini_gcp_access_token"
+    public static let defaultKeychainDeepSeekKey = "deepseek_api_key"
+    public static let defaultKeychainMoonshotKey = "moonshot_api_key"
+    public static let defaultKeychainOpenRouterKey = "openrouter_api_key"
+    public static let defaultKeychainCursorCookie = "cursor_session_cookie"
+}
+
+public final class ConfigStore: Sendable {
+    private let defaultsKey = "com.aiusagebar.config.v1"
+
+    public init() {}
+
+    public func load() -> AppConfig {
+        guard let data = UserDefaults.standard.data(forKey: defaultsKey),
+              let config = try? JSONDecoder().decode(AppConfig.self, from: data) else {
+            return AppConfig()
+        }
+        return config
+    }
+
+    public func save(_ config: AppConfig) {
+        if let data = try? JSONEncoder().encode(config) {
+            UserDefaults.standard.set(data, forKey: defaultsKey)
+        }
+    }
+}
