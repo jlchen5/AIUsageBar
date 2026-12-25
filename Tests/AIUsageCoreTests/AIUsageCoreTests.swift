@@ -260,7 +260,8 @@ final class AIUsageCoreTests: XCTestCase {
         try sessionJSON.write(to: jsonFile, atomically: true, encoding: .utf8)
 
         let sessionJSONL = """
-        {"id":"m2","timestamp":"2026-12-25T08:00:00Z","model":"gemini-2.5-flash","usageMetadata":{"promptTokenCount":5000,"cachedContentTokenCount":1000,"candidatesTokenCount":500,"thoughtsTokenCount":0}}
+        {"sessionId":"s2","startTime":"2026-12-25T08:00:00Z","lastUpdated":"2026-12-25T08:01:00Z"}
+        {"$set":{"lastUpdated":"2026-12-25T08:01:00Z","messages":[{"id":"u1","type":"user","timestamp":"2026-12-25T08:00:00Z"},{"id":"m2","type":"gemini","timestamp":"2026-12-25T08:01:00Z","model":"gemini-2.5-flash","tokens":{"input":5000,"cached":1000,"output":500,"thoughts":0}}]}}
         """
         let jsonlFile = chatsDir.appendingPathComponent("session-2.jsonl")
         try sessionJSONL.write(to: jsonlFile, atomically: true, encoding: .utf8)

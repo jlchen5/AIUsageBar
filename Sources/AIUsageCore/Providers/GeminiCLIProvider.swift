@@ -81,18 +81,41 @@ public struct GeminiCLIProvider: UsageProvider {
 
             if fileURL.pathExtension == "jsonl" {
                 guard let content = String(data: data, encoding: .utf8) else { continue }
+                var sessionFallbackDate = fileModDate
                 for rawLine in content.split(whereSeparator: \.isNewline) {
                     let line = rawLine.trimmingCharacters(in: .whitespaces)
                     guard line.first == "{", let lineData = line.data(using: .utf8),
                           let obj = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any] else {
                         continue
                     }
-                    if let parsed = Self.extractTurn(from: obj, fallbackDate: fileModDate) {
-                        guard parsed.timestamp >= thirtyDaysAgo else { continue }
-                        if let key = parsed.id {
-                            deduplicated[key] = TurnRecord(timestamp: parsed.timestamp, model: parsed.model, tokens: parsed.tokens)
-                        } else {
-                            anonymous.append(TurnRecord(timestamp: parsed.timestamp, model: parsed.model, tokens: parsed.tokens))
+
+                    // Update session-level fallback timestamp from metadata or $set patches
+                    if let lu = (obj["lastUpdated"] as? String) ?? ((obj["$set"] as? [String: Any])?["lastUpdated"] as? String),
+                       let parsedDate = DateParsing.parseISO8601(lu) {
+                        sessionFallbackDate = parsedDate
+                    } else if let st = obj["startTime"] as? String, let parsedDate = DateParsing.parseISO8601(st) {
+                        sessionFallbackDate = parsedDate
+                    }
+
+                    // Unpack `$set.messages`, top-level `messages`, or direct turn objects
+                    let candidateObjects: [[String: Any]]
+                    if let setPatch = obj["$set"] as? [String: Any],
+                       let patchMsgs = setPatch["messages"] as? [[String: Any]] {
+                        candidateObjects = patchMsgs
+                    } else if let topMsgs = obj["messages"] as? [[String: Any]] {
+                        candidateObjects = topMsgs
+                    } else {
+                        candidateObjects = [obj]
+                    }
+
+                    for item in candidateObjects {
+                        if let parsed = Self.extractTurn(from: item, fallbackDate: sessionFallbackDate) {
+                            guard parsed.timestamp >= thirtyDaysAgo else { continue }
+                            if let key = parsed.id {
+                                deduplicated[key] = TurnRecord(timestamp: parsed.timestamp, model: parsed.model, tokens: parsed.tokens)
+                            } else {
+                                anonymous.append(TurnRecord(timestamp: parsed.timestamp, model: parsed.model, tokens: parsed.tokens))
+                            }
                         }
                     }
                 }
@@ -116,6 +139,24 @@ public struct GeminiCLIProvider: UsageProvider {
         }
 
         let allRecords = Array(deduplicated.values) + anonymous
+
+        if allRecords.isEmpty {
+            return ProviderUsageSnapshot(
+                id: id,
+                name: name,
+                category: category,
+                symbolName: "sparkle",
+                accentHex: "#4285F4",
+                status: .noData("已扫描 \(files.count) 个本地会话，暂未包含模型 Token 统计（若使用 Antigravity 请在应用内 Settings > Models & Usage 查看实时额度）"),
+                updatedAt: now,
+                todayCostUSD: 0,
+                monthCostUSD: 0,
+                todayTokens: TokenBreakdown(),
+                monthTokens: TokenBreakdown(),
+                dailyHistory: ClaudeCodeProvider.emptySevenDayHistory(now: now, calendar: calendar),
+                subtitle: "本地日志 · 0 条 Token 记录"
+            )
+        }
 
         var todayCost = 0.0
         var monthCost = 0.0

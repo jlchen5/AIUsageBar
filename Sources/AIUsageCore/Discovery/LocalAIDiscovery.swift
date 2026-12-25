@@ -272,8 +272,31 @@ public enum LocalAIDiscovery {
     }
 
     private static func findInPATH(_ binary: String, fm: FileManager) -> String? {
-        guard let pathEnv = ProcessInfo.processInfo.environment["PATH"] else { return nil }
-        for dir in pathEnv.split(separator: ":") {
+        var searchDirs: [String] = []
+        if let pathEnv = ProcessInfo.processInfo.environment["PATH"] {
+            searchDirs.append(contentsOf: pathEnv.split(separator: ":").map(String.init))
+        }
+        // GUI .app bundles launched via Finder have minimal PATH; include common CLI install dirs
+        let extraDirs = [
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            DateParsing.expandTilde("~/.local/bin"),
+            DateParsing.expandTilde("~/.npm-global/bin"),
+            DateParsing.expandTilde("~/.volta/bin"),
+            DateParsing.expandTilde("~/.bun/bin"),
+            DateParsing.expandTilde("~/Library/pnpm")
+        ]
+        searchDirs.append(contentsOf: extraDirs)
+
+        // Check active nvm node bin directories if present
+        let nvmDir = DateParsing.expandTilde("~/.nvm/versions/node")
+        if let versions = try? fm.contentsOfDirectory(atPath: nvmDir) {
+            for v in versions.sorted().reversed() {
+                searchDirs.append("\(nvmDir)/\(v)/bin")
+            }
+        }
+
+        for dir in searchDirs {
             let candidate = "\(dir)/\(binary)"
             if fm.isExecutableFile(atPath: candidate) {
                 return candidate
