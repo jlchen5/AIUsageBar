@@ -422,20 +422,18 @@ final class AIUsageCoreTests: XCTestCase {
             }
             return (1, "", "unsupported")
         }
-        let groupSnaps = await jsonProvider.fetchGroupSnapshots(now: fixedNow)
-        XCTAssertEqual(groupSnaps.count, 2)
-        XCTAssertEqual(groupSnaps[0].id, "antigravity_gemini")
-        XCTAssertEqual(groupSnaps[0].brand, .gemini)
-        XCTAssertEqual(groupSnaps[0].quotas.count, 2)
-        XCTAssertEqual(groupSnaps[0].quotas[0].label, "5小时窗口")
-        XCTAssertEqual(groupSnaps[0].quotas[0].remainingPercent, 62.4, accuracy: 0.1)
-        XCTAssertEqual(groupSnaps[0].quotas[1].label, "每周窗口")
-        XCTAssertEqual(groupSnaps[0].quotas[1].remainingPercent, 90.6, accuracy: 0.1)
-        XCTAssertEqual(groupSnaps[1].id, "antigravity_claude_gpt")
-        XCTAssertEqual(groupSnaps[1].brand, .claude)
-        XCTAssertEqual(groupSnaps[1].quotas[0].remainingPercent, 100.0, accuracy: 0.01)
+        let unifiedSnap = await jsonProvider.fetchUsage(now: fixedNow)
+        XCTAssertEqual(unifiedSnap.id, "antigravity_cli")
+        XCTAssertEqual(unifiedSnap.brand, .antigravity)
+        XCTAssertEqual(unifiedSnap.quotas.count, 4)
+        XCTAssertEqual(unifiedSnap.quotas[0].label, "Gemini · 5小时窗口")
+        XCTAssertEqual(unifiedSnap.quotas[0].remainingPercent, 62.4, accuracy: 0.1)
+        XCTAssertEqual(unifiedSnap.quotas[1].label, "Gemini · 每周窗口")
+        XCTAssertEqual(unifiedSnap.quotas[1].remainingPercent, 90.6, accuracy: 0.1)
+        XCTAssertEqual(unifiedSnap.quotas[2].label, "Claude/GPT · 5小时窗口")
+        XCTAssertEqual(unifiedSnap.quotas[2].remainingPercent, 100.0, accuracy: 0.01)
 
-        // Ensure menu bar hides noData placeholders when live Antigravity items exist
+        // Ensure menu bar shows 1-to-1 Antigravity item and hides noData placeholders
         let emptySnap = ProviderUsageSnapshot(
             id: "gemini_cli",
             name: "Gemini CLI",
@@ -444,11 +442,11 @@ final class AIUsageCoreTests: XCTestCase {
             accentHex: "#4285F4",
             status: .noData("no logs")
         )
-        let mixedReport = AggregatedUsageReport(snapshots: [emptySnap] + groupSnaps, updatedAt: fixedNow, calendar: utcCalendar)
+        let mixedReport = AggregatedUsageReport(snapshots: [emptySnap, unifiedSnap], updatedAt: fixedNow, calendar: utcCalendar)
         let barItems = mixedReport.menuBarItems(style: .both, dailyBudgetUSD: 20.0)
-        XCTAssertEqual(barItems.map(\.id), ["antigravity_gemini", "antigravity_claude_gpt"])
+        XCTAssertEqual(barItems.map(\.id), ["antigravity_cli"])
+        XCTAssertEqual(barItems[0].brand, .antigravity)
         XCTAssertEqual(barItems[0].valueText, "62%·91%")
-        XCTAssertEqual(barItems[1].valueText, "100%·100%")
 
         // Plain-text fallback when `--json` fails
         let textOut = """

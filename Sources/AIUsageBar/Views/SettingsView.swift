@@ -246,6 +246,8 @@ struct SettingsView: View {
                                     if item.isInstalledLocally {
                                         Text("本机已装")
                                             .font(.system(size: 9, weight: .medium))
+                                            .lineLimit(1)
+                                            .fixedSize()
                                             .padding(.horizontal, 5)
                                             .padding(.vertical, 1)
                                             .background(Capsule().fill(Color.green.opacity(0.15)))
@@ -254,8 +256,10 @@ struct SettingsView: View {
                                     if let preview = item.livePreview, item.isEnabled {
                                         Text(preview)
                                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                            .padding(.horizontal, 5)
-                                            .padding(.vertical, 1)
+                                            .lineLimit(1)
+                                            .fixedSize()
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 1.5)
                                             .background(Capsule().fill(Color.accentColor.opacity(0.14)))
                                             .foregroundStyle(Color.accentColor)
                                     }

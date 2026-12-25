@@ -19,7 +19,7 @@
   <a href="https://github.com/jlchen5/AIUsageBar/releases/latest">
     <img src="https://img.shields.io/github/v/release/jlchen5/AIUsageBar?label=%E7%AB%8B%E5%8D%B3%E4%B8%8B%E8%BD%BD&color=0D96F6&logo=apple&logoColor=white" alt="Latest Release" />
   </a>
-  <img src="https://img.shields.io/badge/Version-v1.3.3-0D96F6" alt="Version v1.3.3" />
+  <img src="https://img.shields.io/badge/Version-v1.3.4-0D96F6" alt="Version v1.3.4" />
   <img src="https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white" alt="macOS 14+" />
   <img src="https://img.shields.io/badge/Swift-5.10%2B-F05138?logo=swift&logoColor=white" alt="Swift 5.10+" />
   <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License" />
@@ -27,11 +27,11 @@
 
 ---
 
-## 直接下载安装（`v1.3.3`）
+## 直接下载安装（`v1.3.4`）
 
 前往 **[GitHub Releases](https://github.com/jlchen5/AIUsageBar/releases/latest)** 直接下载预编译好的 macOS 应用：
 
-1. 下载最新版本的 **`AIUsageBar-v1.3.3-macos-arm64.dmg`**（或 **`AIUsageBar-v1.3.3-macos-arm64.zip`**）。
+1. 下载最新版本的 **`AIUsageBar-v1.3.4-macos-arm64.dmg`**（或 **`AIUsageBar-v1.3.4-macos-arm64.zip`**）。
 2. 将 **`AIUsageBar.app`** 拖入 `/Applications`（应用程序）目录并双击打开。
 3. **首次打开说明（本地自签名应用）**：如果 macOS 提示「无法验证开发者」，请右键点击 `AIUsageBar.app` → 选择「打开」，或在终端执行一次：
    ```bash
@@ -91,7 +91,7 @@ chmod +x scripts/build_app.sh scripts/package_release.sh
 open dist/AIUsageBar.app
 
 # 打包发布用的 .dmg、.zip 与 SHA256SUMS.txt
-./scripts/package_release.sh v1.3.3
+./scripts/package_release.sh v1.3.4
 ```
 
 如需开机自启，将 `AIUsageBar.app` 拖入 `/Applications` 后打开，在 **设置 → 通用** 中开启「登录 macOS 时自动启动」。
@@ -110,6 +110,7 @@ open dist/AIUsageBar.app
 
 ## 更新日志
 
+- **v1.3.4**：修正 `Google Antigravity (agy)` 与顶部菜单栏严格保持 1 对 1（菜单栏仅显示 1 个 Antigravity 图标与主配额，下拉面板同一卡片内集中展示 Gemini 与 Claude/GPT 全部四条 5h/每周进度条），并修复展示管理页预览胶囊换行。
 - **v1.3.3**：原生解析 `agy usage --json` 全部分组（拆分为 **Gemini** 与 **Claude & GPT** 两张实时卡片，分别匹配真实应用图标并展示 5h/每周进度与精确倒计时）；`$·%` 模式下支持同时显示 5h 与每周剩余百分比；有实时数据时自动隐藏顶部工具栏的 `--` 空日志占位。
 - **v1.3.2**：统一 `VERSION`、`Info.plist` 版本源并同步更新三语 README 与 Release 下载指引。
 - **v1.3.1**：修复中转站/API 关闭或删除后被后台自动扫描重新打开的问题；在「展示管理」新增一键删除按钮；自动清理重复的 Antigravity 占位项；修复 `Gemini.app` 真实图标读取并为 Antigravity 绘制专属图标。

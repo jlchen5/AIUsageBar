@@ -21,13 +21,48 @@ public struct AntigravityCLIProvider: UsageProvider {
     public func fetchUsage(now: Date = Date()) async -> ProviderUsageSnapshot {
         let groupSnapshots = await fetchGroupSnapshots(now: now)
         if groupSnapshots.count == 1, let single = groupSnapshots.first {
-            return single
+            // Ensure unified Antigravity snapshot ID & brand
+            return ProviderUsageSnapshot(
+                id: id,
+                name: name,
+                category: category,
+                symbolName: "sparkles",
+                accentHex: "#2563EB",
+                status: single.status,
+                updatedAt: now,
+                quotas: single.quotas,
+                subtitle: single.subtitle,
+                footnote: single.footnote
+            )
         }
-        let allQuotas = groupSnapshots.flatMap(\.quotas)
-        let summaryParts = groupSnapshots.compactMap { snap -> String? in
-            guard let q = snap.primaryQuota else { return nil }
-            return "\(snap.name) \(UsageFormatter.percent(q.remainingFraction))"
+        // Merge all model groups into ONE Antigravity card (1-to-1 with Display Manager & Menu Bar)
+        var mergedQuotas: [QuotaWindow] = []
+        var summaryParts: [String] = []
+        for snap in groupSnapshots {
+            let prefix: String
+            if snap.id == "antigravity_gemini" {
+                prefix = "Gemini"
+            } else if snap.id == "antigravity_claude_gpt" {
+                prefix = "Claude/GPT"
+            } else {
+                prefix = snap.name.replacingOccurrences(of: " (Antigravity)", with: "")
+            }
+
+            for q in snap.quotas {
+                mergedQuotas.append(QuotaWindow(
+                    id: q.id,
+                    label: "\(prefix) · \(q.label)",
+                    used: q.used,
+                    limit: q.limit,
+                    unit: q.unit,
+                    resetsAt: q.resetsAt
+                ))
+            }
+            if let primary = snap.primaryQuota {
+                summaryParts.append("\(prefix) \(UsageFormatter.percent(primary.remainingFraction))")
+            }
         }
+
         return ProviderUsageSnapshot(
             id: id,
             name: name,
@@ -36,9 +71,9 @@ public struct AntigravityCLIProvider: UsageProvider {
             accentHex: "#2563EB",
             status: groupSnapshots.first?.status ?? .noData("暂无配额数据"),
             updatedAt: now,
-            quotas: allQuotas,
+            quotas: mergedQuotas,
             subtitle: summaryParts.joined(separator: " · "),
-            footnote: "实时同步自官方 agy usage --json"
+            footnote: "实时同步自官方 agy usage --json（含 Gemini 与 Claude/GPT 全部分组）"
         )
     }
 

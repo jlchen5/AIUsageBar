@@ -154,17 +154,6 @@ public final class UsageViewModel {
         let snapshotMap = Dictionary(uniqueKeysWithValues: report.snapshots.map { ($0.id, $0) })
 
         func preview(for id: String) -> String? {
-            if id == "antigravity_cli" {
-                let agySnaps = report.snapshots.filter { $0.id.hasPrefix("antigravity_") }
-                if !agySnaps.isEmpty {
-                    let parts = agySnaps.compactMap { snap -> String? in
-                        guard let q = snap.primaryQuota else { return nil }
-                        let short = snap.id == "antigravity_gemini" ? "Gemini" : (snap.id == "antigravity_claude_gpt" ? "Claude" : snap.name)
-                        return "\(short) \(UsageFormatter.percent(q.remainingFraction))"
-                    }
-                    if !parts.isEmpty { return parts.joined(separator: " · ") }
-                }
-            }
             guard let snap = snapshotMap[id] else { return nil }
             return AggregatedUsageReport.compactMetricText(
                 for: snap,

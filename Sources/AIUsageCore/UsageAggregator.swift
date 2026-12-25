@@ -482,18 +482,14 @@ public final class UsageEngine: Sendable {
             return AggregatedUsageReport(snapshots: [], updatedAt: now)
         }
 
-        let orderedResults: [(Int, [ProviderUsageSnapshot])] = await withTaskGroup(of: (Int, [ProviderUsageSnapshot]).self) { group in
+        let orderedResults: [(Int, ProviderUsageSnapshot)] = await withTaskGroup(of: (Int, ProviderUsageSnapshot).self) { group in
             for (index, provider) in providers.enumerated() {
                 group.addTask {
-                    if let agy = provider as? AntigravityCLIProvider {
-                        let snaps = await agy.fetchGroupSnapshots(now: now)
-                        return (index, snaps)
-                    }
                     let snapshot = await provider.fetchUsage(now: now)
-                    return (index, [snapshot])
+                    return (index, snapshot)
                 }
             }
-            var collected: [(Int, [ProviderUsageSnapshot])] = []
+            var collected: [(Int, ProviderUsageSnapshot)] = []
             for await item in group {
                 collected.append(item)
             }
@@ -501,7 +497,7 @@ public final class UsageEngine: Sendable {
         }
 
         return AggregatedUsageReport(
-            snapshots: orderedResults.flatMap(\.1),
+            snapshots: orderedResults.map(\.1),
             updatedAt: now
         )
     }
