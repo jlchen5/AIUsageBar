@@ -48,11 +48,11 @@ jobs:
           name: AIUsageBar ${{ steps.meta.outputs.tag }}
           generate_release_notes: true
           body: |
-            ### Downloads / 下载
-            - **macOS Apple Silicon (`.dmg`)**: Drag `AIUsageBar.app` into `/Applications`.
-            - **macOS Apple Silicon (`.zip`)**: Unzip and move `AIUsageBar.app` into `/Applications`.
+            ### 下载安装
+            - **macOS Apple Silicon (`.dmg`)**：双击打开后将 `AIUsageBar.app` 拖入 `/Applications`（应用程序）。
+            - **macOS Apple Silicon (`.zip`)**：解压后将 `AIUsageBar.app` 移入 `/Applications`。
 
-            > **First launch note / 首次打开提示**: Since this build is ad-hoc signed, right-click `AIUsageBar.app` → **Open** on first launch, or run `xattr -cr /Applications/AIUsageBar.app`.
+            > **首次打开提示**：由于应用采用本地自签名，首次启动若提示「无法验证开发者」，请右键 `AIUsageBar.app` → **打开**，或在终端执行 `xattr -cr /Applications/AIUsageBar.app`。
           files: |
             dist/AIUsageBar-*.dmg
             dist/AIUsageBar-*.zip
