@@ -1,0 +1,59 @@
+name: Release macOS App
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine version tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Package macOS .app, .dmg, and .zip
+        run: |
+          chmod +x scripts/build_app.sh scripts/package_release.sh
+          ./scripts/package_release.sh "${{ steps.meta.outputs.tag }}"
+
+      - name: Verify app signature
+        run: codesign --verify --deep --strict dist/AIUsageBar.app
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: AIUsageBar ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          body: |
+            ### Downloads / 下载
+            - **macOS Apple Silicon (`.dmg`)**: Drag `AIUsageBar.app` into `/Applications`.
+            - **macOS Apple Silicon (`.zip`)**: Unzip and move `AIUsageBar.app` into `/Applications`.
+
+            > **First launch note / 首次打开提示**: Since this build is ad-hoc signed, right-click `AIUsageBar.app` → **Open** on first launch, or run `xattr -cr /Applications/AIUsageBar.app`.
+          files: |
+            dist/AIUsageBar-*.dmg
+            dist/AIUsageBar-*.zip
+            dist/SHA256SUMS.txt
