@@ -7,7 +7,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     private var window: NSWindow?
 
-    func show(viewModel: UsageViewModel, initialTab: SettingsTab = .discovered) {
+    func show(viewModel: UsageViewModel, initialTab: SettingsTab = .display) {
         if let existing = window {
             existing.contentViewController = NSHostingController(
                 rootView: SettingsView(viewModel: viewModel, initialTab: initialTab, onClose: { [weak self] in
@@ -27,8 +27,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let newWindow = NSWindow(contentViewController: hostingController)
         newWindow.title = "AIUsageBar 偏好设置"
         newWindow.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-        newWindow.setContentSize(NSSize(width: 580, height: 620))
-        newWindow.minSize = NSSize(width: 520, height: 480)
+        newWindow.setContentSize(NSSize(width: 660, height: 640))
+        newWindow.minSize = NSSize(width: 600, height: 500)
         newWindow.center()
         newWindow.isReleasedWhenClosed = false
         newWindow.delegate = self

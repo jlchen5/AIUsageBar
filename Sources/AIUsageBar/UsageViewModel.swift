@@ -4,6 +4,19 @@ import Observation
 import ServiceManagement
 import AIUsageCore
 
+public struct ManagedSoftwareItem: Identifiable, Equatable {
+    public let id: String
+    public let name: String
+    public let brand: BrandIdentity
+    public let category: ProviderCategory
+    public let syncBadge: String
+    public let isInstalledLocally: Bool
+    public let isEnabled: Bool
+    public let isShownInMenuBar: Bool
+    public let livePreview: String?
+    public let configTabTarget: SettingsTab
+}
+
 @MainActor
 @Observable
 public final class UsageViewModel {
@@ -15,12 +28,14 @@ public final class UsageViewModel {
     public var launchAtLoginEnabled: Bool = false
     public var statusMessage: String? = nil
     public var detectedTools: [DetectedAITool] = []
+    public var lastSyncTime: Date = .distantPast
 
     private let configStore: ConfigStore
     private let secretStore: SecretStoring
     private let engine: UsageEngine
     private var refreshTask: Task<AggregatedUsageReport, Never>?
     private var timerTask: Task<Void, Never>?
+    private var wakeObserver: NSObjectProtocol?
 
     public init(
         configStore: ConfigStore = ConfigStore(),
@@ -34,10 +49,346 @@ public final class UsageViewModel {
         self.launchAtLoginEnabled = (SMAppService.mainApp.status == .enabled)
 
         scanLocalAITools(applyAutoEnable: !config.hasPerformedInitialAutoDetect)
+        setupWakeAutoSync()
         startAutoRefreshLoop()
         Task {
             await refreshNow()
         }
+    }
+
+    // MARK: - Menu Bar Display
+
+    public var menuBarText: String {
+        if isRefreshing && report.snapshots.isEmpty {
+            return "..."
+        }
+        return report.menuBarText(
+            style: config.primaryMetricStyle,
+            mode: config.menuBarDisplayMode,
+            dailyBudgetUSD: config.dailyBudgetUSD
+        )
+    }
+
+    public var alertLevel: UsageAlertLevel {
+        report.alertLevel(dailyBudgetUSD: config.dailyBudgetUSD)
+    }
+
+    public var activeBrand: BrandIdentity {
+        report.activeBrand(
+            style: config.primaryMetricStyle,
+            mode: config.menuBarDisplayMode,
+            iconSource: config.menuBarIconSource
+        )
+    }
+
+    public var menuBarIcon: NSImage {
+        BrandIconRenderer.shared.menuBarIcon(for: activeBrand, alertLevel: alertLevel)
+    }
+
+    public var menuBarItems: [MenuBarProviderItem] {
+        guard config.menuBarLayoutMode == .allSelected else { return [] }
+        return report.menuBarItems(
+            style: config.primaryMetricStyle,
+            dailyBudgetUSD: config.dailyBudgetUSD,
+            hiddenIDs: Set(config.hiddenFromMenuBarIDs),
+            customOrder: config.providerDisplayOrder
+        )
+    }
+
+    public func menuBarStripImage(isDarkMode: Bool) -> NSImage {
+        let items = config.menuBarLayoutMode == .allSelected ? menuBarItems : []
+        return MenuBarStripRenderer.render(
+            items: items,
+            fallbackBrand: activeBrand,
+            fallbackText: menuBarText,
+            fallbackAlert: alertLevel,
+            isDarkMode: isDarkMode
+        )
+    }
+
+    public var autoSyncSummaryText: String {
+        guard config.autoSyncEnabled && config.refreshIntervalSeconds > 0 else {
+            return "自动同步已暂停"
+        }
+        let s = config.refreshIntervalSeconds
+        if s < 60 {
+            return "自动同步 · 每 \(s) 秒"
+        }
+        return "自动同步 · 每 \(s / 60) 分钟"
+    }
+
+    public func setMetricStyle(_ style: PrimaryMetricStyle) {
+        config.primaryMetricStyle = style
+        if config.menuBarDisplayMode == .todayCost || config.menuBarDisplayMode == .primaryQuotaRemaining || config.menuBarDisplayMode == .costAndQuota {
+            config.menuBarDisplayMode = .smartCostOrQuota
+        }
+        configStore.save(config)
+    }
+
+    public var orderedSnapshots: [ProviderUsageSnapshot] {
+        report.orderedSnapshots(customOrder: config.providerDisplayOrder)
+    }
+
+    public var filteredSnapshots: [ProviderUsageSnapshot] {
+        let base = orderedSnapshots
+        guard let selectedCategory else { return base }
+        return base.filter { $0.category == selectedCategory }
+    }
+
+    public var availableCategories: [ProviderCategory] {
+        let present = Set(report.snapshots.map(\.category))
+        return ProviderCategory.allCases.filter { present.contains($0) }
+    }
+
+    // MARK: - Unified Display Management Catalog
+
+    public var managedSoftwareItems: [ManagedSoftwareItem] {
+        let detectedIDs = Set(detectedTools.map(\.id))
+        let snapshotMap = Dictionary(uniqueKeysWithValues: report.snapshots.map { ($0.id, $0) })
+
+        func preview(for id: String) -> String? {
+            guard let snap = snapshotMap[id] else { return nil }
+            return AggregatedUsageReport.compactMetricText(
+                for: snap,
+                style: config.primaryMetricStyle,
+                dailyBudgetUSD: config.dailyBudgetUSD
+            )
+        }
+
+        var items: [ManagedSoftwareItem] = [
+            ManagedSoftwareItem(
+                id: "claude_code",
+                name: "Claude Code",
+                brand: .claude,
+                category: .localCLI,
+                syncBadge: "免 Key 自动同步",
+                isInstalledLocally: detectedIDs.contains("claude_code"),
+                isEnabled: config.enableClaudeCode,
+                isShownInMenuBar: isShownInMenuBar(providerId: "claude_code"),
+                livePreview: preview(for: "claude_code"),
+                configTabTarget: .providers
+            ),
+            ManagedSoftwareItem(
+                id: "codex_cli",
+                name: "OpenAI Codex CLI",
+                brand: .openai,
+                category: .localCLI,
+                syncBadge: "免 Key 自动同步",
+                isInstalledLocally: detectedIDs.contains("codex_cli"),
+                isEnabled: config.enableCodexCLI,
+                isShownInMenuBar: isShownInMenuBar(providerId: "codex_cli"),
+                livePreview: preview(for: "codex_cli"),
+                configTabTarget: .providers
+            ),
+            ManagedSoftwareItem(
+                id: "gemini_cli",
+                name: "Gemini CLI",
+                brand: .gemini,
+                category: .localCLI,
+                syncBadge: "免 Key 自动同步",
+                isInstalledLocally: detectedIDs.contains("gemini_cli"),
+                isEnabled: config.enableGeminiCLI,
+                isShownInMenuBar: isShownInMenuBar(providerId: "gemini_cli"),
+                livePreview: preview(for: "gemini_cli"),
+                configTabTarget: .providers
+            ),
+            ManagedSoftwareItem(
+                id: "cursor",
+                name: "Cursor",
+                brand: .cursor,
+                category: .subscription,
+                syncBadge: hasSecret(account: AppConfig.defaultKeychainCursorCookie) ? "Cookie 自动同步" : "支持 Cookie 自动同步",
+                isInstalledLocally: detectedIDs.contains("cursor"),
+                isEnabled: config.enableCursor,
+                isShownInMenuBar: isShownInMenuBar(providerId: "cursor"),
+                livePreview: preview(for: "cursor"),
+                configTabTarget: .subscriptions
+            ),
+            ManagedSoftwareItem(
+                id: "gemini_api",
+                name: "Google Gemini API",
+                brand: .gemini,
+                category: .officialAPI,
+                syncBadge: "GCP / API 自动同步",
+                isInstalledLocally: false,
+                isEnabled: config.enableGeminiAPI,
+                isShownInMenuBar: isShownInMenuBar(providerId: "gemini_api"),
+                livePreview: preview(for: "gemini_api"),
+                configTabTarget: .providers
+            ),
+            ManagedSoftwareItem(
+                id: "openai_billing",
+                name: "OpenAI API 账单",
+                brand: .openai,
+                category: .officialAPI,
+                syncBadge: "Admin Key 自动同步",
+                isInstalledLocally: false,
+                isEnabled: config.enableOpenAIBilling,
+                isShownInMenuBar: isShownInMenuBar(providerId: "openai_billing"),
+                livePreview: preview(for: "openai_billing"),
+                configTabTarget: .providers
+            ),
+            ManagedSoftwareItem(
+                id: "anthropic_billing",
+                name: "Anthropic API 账单",
+                brand: .claude,
+                category: .officialAPI,
+                syncBadge: "Admin Key 自动同步",
+                isInstalledLocally: false,
+                isEnabled: config.enableAnthropicBilling,
+                isShownInMenuBar: isShownInMenuBar(providerId: "anthropic_billing"),
+                livePreview: preview(for: "anthropic_billing"),
+                configTabTarget: .providers
+            ),
+            ManagedSoftwareItem(
+                id: "deepseek_api",
+                name: "DeepSeek API 余额",
+                brand: .deepseek,
+                category: .officialAPI,
+                syncBadge: "API Key 自动同步",
+                isInstalledLocally: false,
+                isEnabled: config.enableDeepSeek,
+                isShownInMenuBar: isShownInMenuBar(providerId: "deepseek_api"),
+                livePreview: preview(for: "deepseek_api"),
+                configTabTarget: .providers
+            ),
+            ManagedSoftwareItem(
+                id: "moonshot_api",
+                name: "Moonshot / Kimi 余额",
+                brand: .moonshot,
+                category: .officialAPI,
+                syncBadge: "API Key 自动同步",
+                isInstalledLocally: false,
+                isEnabled: config.enableMoonshot,
+                isShownInMenuBar: isShownInMenuBar(providerId: "moonshot_api"),
+                livePreview: preview(for: "moonshot_api"),
+                configTabTarget: .providers
+            ),
+            ManagedSoftwareItem(
+                id: "openrouter",
+                name: "OpenRouter",
+                brand: .openrouter,
+                category: .aggregatorRelay,
+                syncBadge: "API Key 自动同步",
+                isInstalledLocally: false,
+                isEnabled: config.enableOpenRouter,
+                isShownInMenuBar: isShownInMenuBar(providerId: "openrouter"),
+                livePreview: preview(for: "openrouter"),
+                configTabTarget: .providers
+            )
+        ]
+
+        // User-added relays
+        for relay in config.relays {
+            let pid = "relay_\(relay.id)"
+            items.append(ManagedSoftwareItem(
+                id: pid,
+                name: relay.name.isEmpty ? "中转站" : relay.name,
+                brand: .relay,
+                category: .aggregatorRelay,
+                syncBadge: "中转站自动同步",
+                isInstalledLocally: false,
+                isEnabled: relay.isEnabled,
+                isShownInMenuBar: isShownInMenuBar(providerId: pid),
+                livePreview: preview(for: pid),
+                configTabTarget: .relays
+            ))
+        }
+
+        // User-added custom subscriptions
+        for plan in config.customSubscriptions {
+            let pid = "sub_\(plan.id)"
+            items.append(ManagedSoftwareItem(
+                id: pid,
+                name: plan.name.isEmpty ? "自定义订阅" : plan.name,
+                brand: BrandIdentity.infer(id: pid, name: plan.name),
+                category: .subscription,
+                syncBadge: "周期自动重置",
+                isInstalledLocally: detectedIDs.contains(BrandIdentity.infer(id: pid, name: plan.name).rawValue),
+                isEnabled: plan.isEnabled,
+                isShownInMenuBar: isShownInMenuBar(providerId: pid),
+                livePreview: preview(for: pid),
+                configTabTarget: .subscriptions
+            ))
+        }
+
+        // Sort enabled items according to custom providerDisplayOrder first, then installed, then remaining
+        let orderIndex = Dictionary(uniqueKeysWithValues: config.providerDisplayOrder.enumerated().map { ($0.element, $0.offset) })
+        return items.enumerated().sorted { lhs, rhs in
+            if lhs.element.isEnabled != rhs.element.isEnabled {
+                return lhs.element.isEnabled
+            }
+            if lhs.element.isEnabled && rhs.element.isEnabled {
+                let lRank = orderIndex[lhs.element.id] ?? (config.providerDisplayOrder.count + lhs.offset)
+                let rRank = orderIndex[rhs.element.id] ?? (config.providerDisplayOrder.count + rhs.offset)
+                return lRank < rRank
+            }
+            if lhs.element.isInstalledLocally != rhs.element.isInstalledLocally {
+                return lhs.element.isInstalledLocally
+            }
+            return lhs.offset < rhs.offset
+        }.map(\.element)
+    }
+
+    public func isShownInMenuBar(providerId: String) -> Bool {
+        !config.hiddenFromMenuBarIDs.contains(providerId)
+    }
+
+    public func setShownInMenuBar(_ shown: Bool, providerId: String) {
+        if shown {
+            config.hiddenFromMenuBarIDs.removeAll { $0 == providerId }
+        } else if !config.hiddenFromMenuBarIDs.contains(providerId) {
+            config.hiddenFromMenuBarIDs.append(providerId)
+        }
+        configStore.save(config)
+    }
+
+    public func setSoftwareEnabled(_ enabled: Bool, providerId: String) {
+        switch providerId {
+        case "claude_code": config.enableClaudeCode = enabled
+        case "codex_cli": config.enableCodexCLI = enabled
+        case "gemini_cli": config.enableGeminiCLI = enabled
+        case "cursor": config.enableCursor = enabled
+        case "gemini_api": config.enableGeminiAPI = enabled
+        case "openai_billing": config.enableOpenAIBilling = enabled
+        case "anthropic_billing": config.enableAnthropicBilling = enabled
+        case "deepseek_api": config.enableDeepSeek = enabled
+        case "moonshot_api": config.enableMoonshot = enabled
+        case "openrouter": config.enableOpenRouter = enabled
+        default:
+            if providerId.hasPrefix("relay_") {
+                let rid = String(providerId.dropFirst("relay_".count))
+                if let idx = config.relays.firstIndex(where: { $0.id == rid }) {
+                    config.relays[idx].isEnabled = enabled
+                }
+            } else if providerId.hasPrefix("sub_") {
+                let sid = String(providerId.dropFirst("sub_".count))
+                if let idx = config.customSubscriptions.firstIndex(where: { $0.id == sid }) {
+                    config.customSubscriptions[idx].isEnabled = enabled
+                }
+            }
+        }
+        if enabled && !config.providerDisplayOrder.contains(providerId) {
+            config.providerDisplayOrder.append(providerId)
+        }
+        saveConfigAndRefresh()
+    }
+
+    public func moveProvider(providerId: String, direction: Int) {
+        var enabledOrder = managedSoftwareItems.filter(\.isEnabled).map(\.id)
+        guard let idx = enabledOrder.firstIndex(of: providerId) else { return }
+        let target = idx + direction
+        guard target >= 0 && target < enabledOrder.count else { return }
+        enabledOrder.swapAt(idx, target)
+        config.providerDisplayOrder = enabledOrder
+        configStore.save(config)
+    }
+
+    public func showAllEnabledInMenuBar() {
+        config.hiddenFromMenuBarIDs = []
+        config.menuBarLayoutMode = .allSelected
+        configStore.save(config)
+        statusMessage = "已将所有已启用 AI 展示在顶部工具栏"
     }
 
     // MARK: - Local AI Auto-Discovery
@@ -49,7 +400,6 @@ public final class UsageViewModel {
 
         if applyAutoEnable {
             config.hasPerformedInitialAutoDetect = true
-            // Automatically enable detected local CLIs (and hide missing CLIs so the panel stays clean)
             if !found.isEmpty {
                 config.enableClaudeCode = ids.contains("claude_code")
                 config.enableCodexCLI = ids.contains("codex_cli")
@@ -71,13 +421,13 @@ public final class UsageViewModel {
         if ids.contains("gemini_cli") { config.enableGeminiCLI = true }
         if ids.contains("cursor") { config.enableCursor = true }
 
-        // Add subscription trackers for detected desktop apps if not already present
         for tool in detectedTools where tool.kind == .desktopIDEOrApp && tool.id != "cursor" {
             if !isToolEnabled(tool) {
                 enableDetectedTool(tool, refreshImmediately: false)
             }
         }
         config.hasPerformedInitialAutoDetect = true
+        config.hiddenFromMenuBarIDs = []
         statusMessage = "已一键启用所有已检测到的本机 AI 监控"
         saveConfigAndRefresh()
     }
@@ -107,14 +457,10 @@ public final class UsageViewModel {
 
     public func enableDetectedTool(_ tool: DetectedAITool, refreshImmediately: Bool = true) {
         switch tool.id {
-        case "claude_code":
-            config.enableClaudeCode = true
-        case "codex_cli":
-            config.enableCodexCLI = true
-        case "gemini_cli":
-            config.enableGeminiCLI = true
-        case "cursor":
-            config.enableCursor = true
+        case "claude_code": config.enableClaudeCode = true
+        case "codex_cli": config.enableCodexCLI = true
+        case "gemini_cli": config.enableGeminiCLI = true
+        case "cursor": config.enableCursor = true
         case "antigravity":
             config.customSubscriptions.append(SubscriptionPlanConfig(
                 name: "Antigravity / Gemini",
@@ -180,54 +526,10 @@ public final class UsageViewModel {
         }
     }
 
-    public var menuBarText: String {
-        if isRefreshing && report.snapshots.isEmpty {
-            return "..."
-        }
-        return report.menuBarText(
-            style: config.primaryMetricStyle,
-            mode: config.menuBarDisplayMode,
-            dailyBudgetUSD: config.dailyBudgetUSD
-        )
-    }
-
-    public func setMetricStyle(_ style: PrimaryMetricStyle) {
-        config.primaryMetricStyle = style
-        // Keep menu bar responsive immediately when switching between $ / % / $·%
-        if config.menuBarDisplayMode == .todayCost || config.menuBarDisplayMode == .primaryQuotaRemaining || config.menuBarDisplayMode == .costAndQuota {
-            config.menuBarDisplayMode = .smartCostOrQuota
-        }
-        configStore.save(config)
-    }
-
-    public var alertLevel: UsageAlertLevel {
-        report.alertLevel(dailyBudgetUSD: config.dailyBudgetUSD)
-    }
-
-    public var activeBrand: BrandIdentity {
-        report.activeBrand(
-            style: config.primaryMetricStyle,
-            mode: config.menuBarDisplayMode,
-            iconSource: config.menuBarIconSource
-        )
-    }
-
-    public var menuBarIcon: NSImage {
-        BrandIconRenderer.shared.menuBarIcon(for: activeBrand, alertLevel: alertLevel)
-    }
-
-    public var filteredSnapshots: [ProviderUsageSnapshot] {
-        let base = report.snapshots
-        guard let selectedCategory else { return base }
-        return base.filter { $0.category == selectedCategory }
-    }
-
-    public var availableCategories: [ProviderCategory] {
-        let present = Set(report.snapshots.map(\.category))
-        return ProviderCategory.allCases.filter { present.contains($0) }
-    }
+    // MARK: - Auto-Sync & Refresh
 
     public func refreshNow() async {
+        rolloverExpiredSubscriptionsIfNeeded(now: Date())
         refreshTask?.cancel()
         isRefreshing = true
         let currentConfig = config
@@ -238,7 +540,15 @@ public final class UsageViewModel {
         let newReport = await task.value
         if !Task.isCancelled {
             self.report = newReport
+            self.lastSyncTime = newReport.updatedAt
             self.isRefreshing = false
+        }
+    }
+
+    public func refreshIfStale(maxAgeSeconds: TimeInterval = 20) async {
+        guard config.autoSyncEnabled else { return }
+        if Date().timeIntervalSince(lastSyncTime) >= maxAgeSeconds {
+            await refreshNow()
         }
     }
 
@@ -252,14 +562,43 @@ public final class UsageViewModel {
 
     public func startAutoRefreshLoop() {
         timerTask?.cancel()
-        let minutes = config.refreshIntervalMinutes
-        guard minutes > 0 else { return }
+        guard config.autoSyncEnabled else { return }
+        let seconds = max(15, config.refreshIntervalSeconds)
         timerTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(minutes * 60))
+                try? await Task.sleep(for: .seconds(seconds))
                 if Task.isCancelled { break }
                 await self?.refreshNow()
             }
+        }
+    }
+
+    private func setupWakeAutoSync() {
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.config.autoSyncEnabled else { return }
+                await self.refreshNow()
+            }
+        }
+    }
+
+    private func rolloverExpiredSubscriptionsIfNeeded(now: Date) {
+        var changed = false
+        for idx in config.customSubscriptions.indices {
+            let plan = config.customSubscriptions[idx]
+            let firstReset = plan.cycle.nextResetDate(from: plan.cycleAnchorDate, now: plan.cycleAnchorDate)
+            if now >= firstReset && plan.usedCount > 0 {
+                config.customSubscriptions[idx].usedCount = 0
+                config.customSubscriptions[idx].cycleAnchorDate = now
+                changed = true
+            }
+        }
+        if changed {
+            configStore.save(config)
         }
     }
 
@@ -302,6 +641,8 @@ public final class UsageViewModel {
             secretStore.delete(account: relay.keychainAccount)
         }
         config.relays.removeAll { $0.id == id }
+        config.hiddenFromMenuBarIDs.removeAll { $0 == "relay_\(id)" }
+        config.providerDisplayOrder.removeAll { $0 == "relay_\(id)" }
         saveConfigAndRefresh()
     }
 
@@ -322,6 +663,8 @@ public final class UsageViewModel {
 
     public func removeSubscription(id: String) {
         config.customSubscriptions.removeAll { $0.id == id }
+        config.hiddenFromMenuBarIDs.removeAll { $0 == "sub_\(id)" }
+        config.providerDisplayOrder.removeAll { $0 == "sub_\(id)" }
         saveConfigAndRefresh()
     }
 

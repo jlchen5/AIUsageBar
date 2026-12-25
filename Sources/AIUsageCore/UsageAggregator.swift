@@ -6,6 +6,22 @@ public enum UsageAlertLevel: Equatable, Sendable {
     case critical
 }
 
+public struct MenuBarProviderItem: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let brand: BrandIdentity
+    public let valueText: String
+    public let alertLevel: UsageAlertLevel
+
+    public init(id: String, name: String, brand: BrandIdentity, valueText: String, alertLevel: UsageAlertLevel) {
+        self.id = id
+        self.name = name
+        self.brand = brand
+        self.valueText = valueText
+        self.alertLevel = alertLevel
+    }
+}
+
 public struct AggregatedUsageReport: Equatable, Sendable {
     public let snapshots: [ProviderUsageSnapshot]
     public let updatedAt: Date
@@ -232,6 +248,110 @@ public struct AggregatedUsageReport: Equatable, Sendable {
             return firstAny.brand
         }
         return .generic
+    }
+
+    public func orderedSnapshots(customOrder: [String]) -> [ProviderUsageSnapshot] {
+        guard !customOrder.isEmpty else { return snapshots }
+        let orderIndex = Dictionary(uniqueKeysWithValues: customOrder.enumerated().map { ($0.element, $0.offset) })
+        return snapshots.enumerated().sorted { lhs, rhs in
+            let lRank = orderIndex[lhs.element.id] ?? (customOrder.count + lhs.offset)
+            let rRank = orderIndex[rhs.element.id] ?? (customOrder.count + rhs.offset)
+            return lRank < rRank
+        }.map(\.element)
+    }
+
+    public func menuBarItems(
+        style: PrimaryMetricStyle,
+        dailyBudgetUSD: Double,
+        hiddenIDs: Set<String> = [],
+        customOrder: [String] = []
+    ) -> [MenuBarProviderItem] {
+        let ordered = orderedSnapshots(customOrder: customOrder)
+        let visible = ordered.filter { !hiddenIDs.contains($0.id) }
+        return visible.map { snap in
+            let text = Self.compactMetricText(for: snap, style: style, dailyBudgetUSD: dailyBudgetUSD)
+            let alert = Self.snapshotAlertLevel(for: snap, dailyBudgetUSD: dailyBudgetUSD)
+            return MenuBarProviderItem(
+                id: snap.id,
+                name: snap.name,
+                brand: snap.brand,
+                valueText: text,
+                alertLevel: alert
+            )
+        }
+    }
+
+    public static func compactMetricText(
+        for snap: ProviderUsageSnapshot,
+        style: PrimaryMetricStyle,
+        dailyBudgetUSD: Double
+    ) -> String {
+        switch snap.status {
+        case .notConfigured:
+            return "未配"
+        case .error:
+            return "!"
+        case .noData:
+            return style == .percentage ? "--" : "$0"
+        case .ready:
+            break
+        }
+
+        let pctFraction: Double? = {
+            if let q = snap.primaryQuota { return q.remainingFraction }
+            if let bal = snap.remainingBalanceUSD, let total = snap.totalCreditUSD, total > 0 {
+                return min(max(bal / total, 0), 1)
+            }
+            if let today = snap.todayCostUSD, dailyBudgetUSD > 0 {
+                return max(0, 1.0 - (today / dailyBudgetUSD))
+            }
+            return nil
+        }()
+
+        let amountStr: String? = {
+            if snap.category == .aggregatorRelay, let bal = snap.remainingBalanceUSD {
+                return UsageFormatter.compactCurrency(bal)
+            }
+            if let today = snap.todayCostUSD {
+                return UsageFormatter.compactCurrency(today)
+            }
+            if let bal = snap.remainingBalanceUSD {
+                return UsageFormatter.compactCurrency(bal)
+            }
+            return nil
+        }()
+
+        switch style {
+        case .amount:
+            if let amountStr { return amountStr }
+            if let pctFraction { return UsageFormatter.percent(pctFraction) }
+            return "OK"
+        case .percentage:
+            if let pctFraction { return UsageFormatter.percent(pctFraction) }
+            if let amountStr { return amountStr }
+            return "OK"
+        case .both:
+            if let amountStr, let pctFraction {
+                return "\(amountStr)·\(UsageFormatter.percent(pctFraction))"
+            }
+            if let amountStr { return amountStr }
+            if let pctFraction { return UsageFormatter.percent(pctFraction) }
+            return "OK"
+        }
+    }
+
+    private static func snapshotAlertLevel(for snap: ProviderUsageSnapshot, dailyBudgetUSD: Double) -> UsageAlertLevel {
+        if case .error = snap.status { return .critical }
+        var usedFraction = 0.0
+        if let q = snap.primaryQuota {
+            usedFraction = max(usedFraction, q.usedFraction)
+        }
+        if let today = snap.todayCostUSD, dailyBudgetUSD > 0 {
+            usedFraction = max(usedFraction, today / dailyBudgetUSD)
+        }
+        if usedFraction >= 0.95 { return .critical }
+        if usedFraction >= 0.80 { return .warning }
+        return .normal
     }
 
     public func alertLevel(dailyBudgetUSD: Double) -> UsageAlertLevel {

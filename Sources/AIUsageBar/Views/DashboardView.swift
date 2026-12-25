@@ -62,6 +62,11 @@ struct DashboardView: View {
             Divider()
             footerBar
         }
+        .onAppear {
+            Task {
+                await viewModel.refreshIfStale()
+            }
+        }
     }
 
     private var hasDailyChartData: Bool {
@@ -271,18 +276,22 @@ struct DashboardView: View {
     }
 
     private var footerBar: some View {
-        HStack {
-            Text("更新于 \(timeString(viewModel.report.updatedAt))")
-                .font(.system(size: 11))
+        HStack(spacing: 6) {
+            Circle()
+                .fill(viewModel.config.autoSyncEnabled ? Color.green : Color.secondary)
+                .frame(width: 6, height: 6)
+            Text("\(viewModel.autoSyncSummaryText) · \(timeString(viewModel.report.updatedAt))")
+                .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
 
             Spacer()
 
-            Button("本机检测 (\(viewModel.detectedTools.count))") {
-                openSettingsWindow(tab: .discovered)
+            Button("展示管理") {
+                openSettingsWindow(tab: .display)
             }
             .buttonStyle(.borderless)
-            .font(.system(size: 11))
+            .font(.system(size: 11, weight: .medium))
 
             Text("·")
                 .foregroundStyle(.quaternary)
@@ -307,7 +316,7 @@ struct DashboardView: View {
         .padding(.vertical, 8)
     }
 
-    private func openSettingsWindow(tab: SettingsTab = .discovered) {
+    private func openSettingsWindow(tab: SettingsTab = .display) {
         dismiss()
         DispatchQueue.main.async {
             SettingsWindowController.shared.show(viewModel: viewModel, initialTab: tab)

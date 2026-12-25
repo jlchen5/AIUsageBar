@@ -64,14 +64,10 @@ struct AIUsageBarApp: App {
 
 struct MenuBarLabelView: View {
     let viewModel: UsageViewModel
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        HStack(spacing: 4) {
-            Image(nsImage: viewModel.menuBarIcon)
-                .renderingMode(.original)
-            Text(viewModel.menuBarText)
-                .font(.system(size: 12, weight: .medium, design: .rounded))
-                .monospacedDigit()
-        }
+        Image(nsImage: viewModel.menuBarStripImage(isDarkMode: colorScheme == .dark))
+            .renderingMode(.original)
     }
 }

@@ -1,5 +1,19 @@
 import Foundation
 
+public enum MenuBarLayoutMode: String, Codable, CaseIterable, Sendable, Identifiable {
+    case allSelected = "all_selected"
+    case compactSummary = "compact_summary"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .allSelected: return "并排展示所有已选 AI 用量（推荐）"
+        case .compactSummary: return "紧凑汇总（单图标 + 总计）"
+        }
+    }
+}
+
 public enum PrimaryMetricStyle: String, Codable, CaseIterable, Sendable, Identifiable {
     case amount = "amount"
     case percentage = "percentage"
@@ -169,12 +183,19 @@ public struct AppConfig: Codable, Equatable, Sendable {
     // Menu bar & general settings
     public var hasPerformedInitialAutoDetect: Bool = false
     public var primaryMetricStyle: PrimaryMetricStyle = .amount
+    public var menuBarLayoutMode: MenuBarLayoutMode = .allSelected
     public var menuBarDisplayMode: MenuBarDisplayMode = .smartCostOrQuota
     /// "auto" follows the active primary provider, "default" uses generic AIUsageBar icon, or a specific provider ID
     public var menuBarIconSource: String = "auto"
-    public var refreshIntervalMinutes: Int = 5
+    public var autoSyncEnabled: Bool = true
+    public var refreshIntervalSeconds: Int = 60
+    public var refreshIntervalMinutes: Int = 1
     public var dailyBudgetUSD: Double = 20.0
     public var showZeroActivityProviders: Bool = true
+    /// Provider IDs hidden from the top macOS menu bar strip (still visible inside the dropdown panel)
+    public var hiddenFromMenuBarIDs: [String] = []
+    /// Custom left-to-right display order for providers
+    public var providerDisplayOrder: [String] = []
 
     // Local CLI toggles
     public var enableClaudeCode: Bool = true
@@ -210,11 +231,16 @@ public struct AppConfig: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case hasPerformedInitialAutoDetect
         case primaryMetricStyle
+        case menuBarLayoutMode
         case menuBarDisplayMode
         case menuBarIconSource
+        case autoSyncEnabled
+        case refreshIntervalSeconds
         case refreshIntervalMinutes
         case dailyBudgetUSD
         case showZeroActivityProviders
+        case hiddenFromMenuBarIDs
+        case providerDisplayOrder
         case enableClaudeCode
         case claudeProjectsPath
         case enableCodexCLI
@@ -242,11 +268,21 @@ public struct AppConfig: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.hasPerformedInitialAutoDetect = try c.decodeIfPresent(Bool.self, forKey: .hasPerformedInitialAutoDetect) ?? false
         self.primaryMetricStyle = try c.decodeIfPresent(PrimaryMetricStyle.self, forKey: .primaryMetricStyle) ?? .amount
+        self.menuBarLayoutMode = try c.decodeIfPresent(MenuBarLayoutMode.self, forKey: .menuBarLayoutMode) ?? .allSelected
         self.menuBarDisplayMode = try c.decodeIfPresent(MenuBarDisplayMode.self, forKey: .menuBarDisplayMode) ?? .smartCostOrQuota
         self.menuBarIconSource = try c.decodeIfPresent(String.self, forKey: .menuBarIconSource) ?? "auto"
-        self.refreshIntervalMinutes = try c.decodeIfPresent(Int.self, forKey: .refreshIntervalMinutes) ?? 5
+        self.autoSyncEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoSyncEnabled) ?? true
+        let decodedMinutes = try c.decodeIfPresent(Int.self, forKey: .refreshIntervalMinutes) ?? 1
+        self.refreshIntervalMinutes = decodedMinutes
+        if let decodedSeconds = try c.decodeIfPresent(Int.self, forKey: .refreshIntervalSeconds) {
+            self.refreshIntervalSeconds = decodedSeconds
+        } else {
+            self.refreshIntervalSeconds = decodedMinutes > 0 ? decodedMinutes * 60 : 60
+        }
         self.dailyBudgetUSD = try c.decodeIfPresent(Double.self, forKey: .dailyBudgetUSD) ?? 20.0
         self.showZeroActivityProviders = try c.decodeIfPresent(Bool.self, forKey: .showZeroActivityProviders) ?? true
+        self.hiddenFromMenuBarIDs = try c.decodeIfPresent([String].self, forKey: .hiddenFromMenuBarIDs) ?? []
+        self.providerDisplayOrder = try c.decodeIfPresent([String].self, forKey: .providerDisplayOrder) ?? []
         self.enableClaudeCode = try c.decodeIfPresent(Bool.self, forKey: .enableClaudeCode) ?? true
         self.claudeProjectsPath = try c.decodeIfPresent(String.self, forKey: .claudeProjectsPath) ?? "~/.claude/projects"
         self.enableCodexCLI = try c.decodeIfPresent(Bool.self, forKey: .enableCodexCLI) ?? true

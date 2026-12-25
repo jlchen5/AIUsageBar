@@ -236,6 +236,23 @@ final class AIUsageCoreTests: XCTestCase {
         XCTAssertEqual(BrandIdentity.infer(id: "gemini_cli", name: "Gemini CLI"), .gemini)
         XCTAssertEqual(BrandIdentity.infer(id: "sub_1", name: "Antigravity / Gemini"), .antigravity)
 
+        // Multi-provider menu bar strip ordering, filtering & metric styles
+        let allItems = report.menuBarItems(
+            style: .amount,
+            dailyBudgetUSD: 20.0,
+            hiddenIDs: ["openrouter"],
+            customOrder: ["cursor", "claude_code"]
+        )
+        XCTAssertEqual(allItems.map(\.id), ["cursor", "claude_code"])
+        XCTAssertEqual(allItems[0].brand, .cursor)
+        XCTAssertEqual(allItems[0].valueText, "15%")
+        XCTAssertEqual(allItems[1].brand, .claude)
+        XCTAssertEqual(allItems[1].valueText, "$4.50")
+
+        let pctItems = report.menuBarItems(style: .percentage, dailyBudgetUSD: 20.0, customOrder: ["claude_code", "cursor"])
+        XCTAssertEqual(pctItems[0].valueText, "78%")
+        XCTAssertEqual(pctItems[1].valueText, "15%")
+
         // When no subscription quota exists, percentage mode falls back to daily budget remaining %
         let costOnlyReport = AggregatedUsageReport(snapshots: [snap1], updatedAt: fixedNow, calendar: utcCalendar)
         XCTAssertEqual(costOnlyReport.menuBarText(style: .percentage, mode: .smartCostOrQuota, dailyBudgetUSD: 20.0), "78%")
