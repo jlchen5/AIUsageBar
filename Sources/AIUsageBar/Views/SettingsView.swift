@@ -161,14 +161,7 @@ struct SettingsView: View {
                     ForEach(viewModel.detectedTools) { tool in
                         GroupBox {
                             HStack(spacing: 12) {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(Color(hex: tool.accentHex).opacity(0.16))
-                                        .frame(width: 32, height: 32)
-                                    Image(systemName: tool.symbolName)
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundStyle(Color(hex: tool.accentHex))
-                                }
+                                BrandIconView(brand: tool.brand, size: 32)
 
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack(spacing: 6) {
@@ -243,6 +236,21 @@ struct SettingsView: View {
                 Picker("菜单栏指标来源", selection: $viewModel.config.menuBarDisplayMode) {
                     ForEach(MenuBarDisplayMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
+                    }
+                }
+                .labelsHidden()
+                .frame(maxWidth: 340)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("菜单栏对应应用图标")
+                    .font(.system(size: 12, weight: .medium))
+                Picker("菜单栏对应应用图标", selection: $viewModel.config.menuBarIconSource) {
+                    Text("自动（跟随当前主力使用的 AI）").tag("auto")
+                    Text("AIUsageBar 默认图标").tag("default")
+                    Divider()
+                    ForEach(viewModel.report.snapshots) { snap in
+                        Text("固定显示：\(snap.name)").tag(snap.id)
                     }
                 }
                 .labelsHidden()

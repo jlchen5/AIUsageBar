@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import Observation
 import ServiceManagement
 import AIUsageCore
@@ -201,6 +202,18 @@ public final class UsageViewModel {
 
     public var alertLevel: UsageAlertLevel {
         report.alertLevel(dailyBudgetUSD: config.dailyBudgetUSD)
+    }
+
+    public var activeBrand: BrandIdentity {
+        report.activeBrand(
+            style: config.primaryMetricStyle,
+            mode: config.menuBarDisplayMode,
+            iconSource: config.menuBarIconSource
+        )
+    }
+
+    public var menuBarIcon: NSImage {
+        BrandIconRenderer.shared.menuBarIcon(for: activeBrand, alertLevel: alertLevel)
     }
 
     public var filteredSnapshots: [ProviderUsageSnapshot] {

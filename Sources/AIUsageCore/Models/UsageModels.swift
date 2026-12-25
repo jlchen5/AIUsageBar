@@ -1,5 +1,64 @@
 import Foundation
 
+public enum BrandIdentity: String, Codable, CaseIterable, Sendable, Identifiable {
+    case claude
+    case openai
+    case gemini
+    case antigravity
+    case cursor
+    case deepseek
+    case moonshot
+    case openrouter
+    case relay
+    case copilot
+    case windsurf
+    case trae
+    case ollama
+    case lmstudio
+    case generic
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .claude: return "Claude"
+        case .openai: return "OpenAI / Codex"
+        case .gemini: return "Gemini"
+        case .antigravity: return "Antigravity"
+        case .cursor: return "Cursor"
+        case .deepseek: return "DeepSeek"
+        case .moonshot: return "Moonshot / Kimi"
+        case .openrouter: return "OpenRouter"
+        case .relay: return "中转站 (Relay)"
+        case .copilot: return "GitHub Copilot"
+        case .windsurf: return "Windsurf"
+        case .trae: return "Trae"
+        case .ollama: return "Ollama"
+        case .lmstudio: return "LM Studio"
+        case .generic: return "AIUsageBar"
+        }
+    }
+
+    public static func infer(id: String, name: String) -> BrandIdentity {
+        let key = "\(id) \(name)".lowercased()
+        if key.contains("antigravity") { return .antigravity }
+        if key.contains("gemini") { return .gemini }
+        if key.contains("claude") || key.contains("anthropic") { return .claude }
+        if key.contains("cursor") { return .cursor }
+        if key.contains("deepseek") { return .deepseek }
+        if key.contains("moonshot") || key.contains("kimi") { return .moonshot }
+        if key.contains("openrouter") { return .openrouter }
+        if key.contains("copilot") { return .copilot }
+        if key.contains("windsurf") { return .windsurf }
+        if key.contains("trae") { return .trae }
+        if key.contains("ollama") { return .ollama }
+        if key.contains("lm studio") || key.contains("lm_studio") || key.contains("lmstudio") { return .lmstudio }
+        if key.contains("openai") || key.contains("codex") || key.contains("chatgpt") { return .openai }
+        if key.contains("relay") || key.contains("new api") || key.contains("one api") || key.contains("中转") { return .relay }
+        return .generic
+    }
+}
+
 public enum ProviderCategory: String, Codable, CaseIterable, Sendable, Identifiable {
     case localCLI = "local_cli"
     case officialAPI = "official_api"
@@ -215,6 +274,10 @@ public struct ProviderUsageSnapshot: Identifiable, Equatable, Sendable {
 
     public var primaryQuota: QuotaWindow? {
         quotas.first
+    }
+
+    public var brand: BrandIdentity {
+        BrandIdentity.infer(id: id, name: name)
     }
 }
 

@@ -67,22 +67,11 @@ struct MenuBarLabelView: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: iconName)
-                .symbolRenderingMode(.hierarchical)
+            Image(nsImage: viewModel.menuBarIcon)
+                .renderingMode(.original)
             Text(viewModel.menuBarText)
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .monospacedDigit()
-        }
-    }
-
-    private var iconName: String {
-        switch viewModel.alertLevel {
-        case .normal:
-            return "gauge.with.dots.needle.67percent"
-        case .warning:
-            return "exclamationmark.triangle.fill"
-        case .critical:
-            return "flame.fill"
         }
     }
 }

@@ -35,6 +35,10 @@ public struct DetectedAITool: Identifiable, Equatable, Sendable {
         self.monitoringHint = monitoringHint
         self.supportsAutoLogs = supportsAutoLogs
     }
+
+    public var brand: BrandIdentity {
+        BrandIdentity.infer(id: id, name: name)
+    }
 }
 
 /// Scans standard macOS application folders, CLI binary locations, and local log directories

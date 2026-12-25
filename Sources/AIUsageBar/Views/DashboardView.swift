@@ -70,9 +70,7 @@ struct DashboardView: View {
 
     private var headerBar: some View {
         HStack(spacing: 8) {
-            Image(systemName: "gauge.with.dots.needle.67percent")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.tint)
+            BrandIconView(brand: viewModel.activeBrand, size: 18)
 
             Text("AI 用量监控")
                 .font(.system(size: 14, weight: .semibold))
@@ -337,14 +335,7 @@ struct ProviderCardView: View {
         VStack(alignment: .leading, spacing: 8) {
             Button(action: onToggleExpand) {
                 HStack(spacing: 10) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(Color(hex: snapshot.accentHex).opacity(0.16))
-                            .frame(width: 28, height: 28)
-                        Image(systemName: snapshot.symbolName)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Color(hex: snapshot.accentHex))
-                    }
+                    BrandIconView(brand: snapshot.brand, size: 30)
 
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {

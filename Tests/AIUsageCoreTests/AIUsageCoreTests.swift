@@ -228,6 +228,13 @@ final class AIUsageCoreTests: XCTestCase {
         XCTAssertEqual(report.menuBarText(style: .both, mode: .smartCostOrQuota, dailyBudgetUSD: 20.0), "$5.75 · 15%")
         // Cursor quota used is 85% -> warning
         XCTAssertEqual(report.alertLevel(dailyBudgetUSD: 20.0), .warning)
+        // Auto active brand follows the metric source (Claude highest spend for $, Cursor for %, OpenRouter for balance)
+        XCTAssertEqual(report.activeBrand(style: .amount, mode: .smartCostOrQuota), .claude)
+        XCTAssertEqual(report.activeBrand(style: .percentage, mode: .smartCostOrQuota), .cursor)
+        XCTAssertEqual(report.activeBrand(style: .amount, mode: .remainingBalance), .openrouter)
+        XCTAssertEqual(report.activeBrand(style: .amount, mode: .smartCostOrQuota, iconSource: "default"), .generic)
+        XCTAssertEqual(BrandIdentity.infer(id: "gemini_cli", name: "Gemini CLI"), .gemini)
+        XCTAssertEqual(BrandIdentity.infer(id: "sub_1", name: "Antigravity / Gemini"), .antigravity)
 
         // When no subscription quota exists, percentage mode falls back to daily budget remaining %
         let costOnlyReport = AggregatedUsageReport(snapshots: [snap1], updatedAt: fixedNow, calendar: utcCalendar)

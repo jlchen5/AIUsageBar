@@ -169,6 +169,71 @@ public struct AggregatedUsageReport: Equatable, Sendable {
         }
     }
 
+    public func activeBrand(
+        style: PrimaryMetricStyle,
+        mode: MenuBarDisplayMode,
+        iconSource: String = "auto"
+    ) -> BrandIdentity {
+        if iconSource == "default" {
+            return .generic
+        }
+        if iconSource != "auto" {
+            if let pinned = snapshots.first(where: { $0.id == iconSource }) {
+                return pinned.brand
+            }
+            if let byBrand = BrandIdentity(rawValue: iconSource) {
+                return byBrand
+            }
+        }
+
+        let healthy = snapshots.filter { $0.status.isHealthy }
+        let pool = healthy.isEmpty ? snapshots : healthy
+
+        // Match the provider that actually supplies the metric shown in the menu bar
+        if mode == .primaryQuotaRemaining || (mode == .smartCostOrQuota && style == .percentage) {
+            if let qSnap = pool.first(where: { $0.primaryQuota != nil && ($0.category == .subscription || $0.id == "codex_cli") }) {
+                return qSnap.brand
+            }
+            if let qSnap = pool.first(where: { $0.primaryQuota != nil }) {
+                return qSnap.brand
+            }
+        }
+
+        if mode == .remainingBalance {
+            if let balSnap = pool.max(by: { ($0.remainingBalanceUSD ?? -1) < ($1.remainingBalanceUSD ?? -1) }),
+               balSnap.remainingBalanceUSD != nil {
+                return balSnap.brand
+            }
+        }
+
+        if mode == .todayTokens {
+            if let tokSnap = pool.max(by: { ($0.todayTokens?.totalTokens ?? 0) < ($1.todayTokens?.totalTokens ?? 0) }),
+               (tokSnap.todayTokens?.totalTokens ?? 0) > 0 {
+                return tokSnap.brand
+            }
+        }
+
+        // Default: provider with highest today spend, else highest 30-day spend, else first healthy provider
+        if let topToday = pool.max(by: { ($0.todayCostUSD ?? 0) < ($1.todayCostUSD ?? 0) }),
+           (topToday.todayCostUSD ?? 0) > 0 {
+            return topToday.brand
+        }
+        if let topMonth = pool.max(by: { ($0.monthCostUSD ?? 0) < ($1.monthCostUSD ?? 0) }),
+           (topMonth.monthCostUSD ?? 0) > 0 {
+            return topMonth.brand
+        }
+        if let firstQuota = pool.first(where: { $0.primaryQuota != nil }) {
+            return firstQuota.brand
+        }
+        if let firstHealthy = healthy.first {
+            return firstHealthy.brand
+        }
+        if let firstAny = snapshots.first {
+            return firstAny.brand
+        }
+        return .generic
+    }
+
     public func alertLevel(dailyBudgetUSD: Double) -> UsageAlertLevel {
         var maxUsageFraction = 0.0
         if dailyBudgetUSD > 0 {

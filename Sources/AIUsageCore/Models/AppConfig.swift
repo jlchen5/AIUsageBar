@@ -170,6 +170,8 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var hasPerformedInitialAutoDetect: Bool = false
     public var primaryMetricStyle: PrimaryMetricStyle = .amount
     public var menuBarDisplayMode: MenuBarDisplayMode = .smartCostOrQuota
+    /// "auto" follows the active primary provider, "default" uses generic AIUsageBar icon, or a specific provider ID
+    public var menuBarIconSource: String = "auto"
     public var refreshIntervalMinutes: Int = 5
     public var dailyBudgetUSD: Double = 20.0
     public var showZeroActivityProviders: Bool = true
@@ -209,6 +211,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         case hasPerformedInitialAutoDetect
         case primaryMetricStyle
         case menuBarDisplayMode
+        case menuBarIconSource
         case refreshIntervalMinutes
         case dailyBudgetUSD
         case showZeroActivityProviders
@@ -240,6 +243,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.hasPerformedInitialAutoDetect = try c.decodeIfPresent(Bool.self, forKey: .hasPerformedInitialAutoDetect) ?? false
         self.primaryMetricStyle = try c.decodeIfPresent(PrimaryMetricStyle.self, forKey: .primaryMetricStyle) ?? .amount
         self.menuBarDisplayMode = try c.decodeIfPresent(MenuBarDisplayMode.self, forKey: .menuBarDisplayMode) ?? .smartCostOrQuota
+        self.menuBarIconSource = try c.decodeIfPresent(String.self, forKey: .menuBarIconSource) ?? "auto"
         self.refreshIntervalMinutes = try c.decodeIfPresent(Int.self, forKey: .refreshIntervalMinutes) ?? 5
         self.dailyBudgetUSD = try c.decodeIfPresent(Double.self, forKey: .dailyBudgetUSD) ?? 20.0
         self.showZeroActivityProviders = try c.decodeIfPresent(Bool.self, forKey: .showZeroActivityProviders) ?? true
