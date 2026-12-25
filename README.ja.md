@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>軽量なネイティブ macOS メニューバー AI 利用量モニター</strong><br/>
-  ローカル CLI トークン・公式 API 請求・リレー残高・サブスクリプション枠をまとめて監視
+  Antigravity クォータ・ローカル CLI トークン・公式 API 請求・リレー残高・サブスク枠を一括監視
 </p>
 
 <p align="center">
@@ -19,6 +19,7 @@
   <a href="https://github.com/jlchen5/AIUsageBar/releases/latest">
     <img src="https://img.shields.io/github/v/release/jlchen5/AIUsageBar?label=%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89&color=0D96F6&logo=apple&logoColor=white" alt="Latest Release" />
   </a>
+  <img src="https://img.shields.io/badge/Version-v1.3.2-0D96F6" alt="Version v1.3.2" />
   <img src="https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white" alt="macOS 14+" />
   <img src="https://img.shields.io/badge/Swift-5.10%2B-F05138?logo=swift&logoColor=white" alt="Swift 5.10+" />
   <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License" />
@@ -26,11 +27,11 @@
 
 ---
 
-## ダウンロードとインストール
+## ダウンロードとインストール（`v1.3.2`）
 
 **[GitHub Releases](https://github.com/jlchen5/AIUsageBar/releases/latest)** からビルド済みの macOS アプリを直接ダウンロードできます：
 
-1. 最新リリースの **`AIUsageBar-v1.0.0-macos-arm64.dmg`**（または `.zip`）をダウンロードします。
+1. 最新リリースの **`AIUsageBar-v1.3.2-macos-arm64.dmg`**（または **`AIUsageBar-v1.3.2-macos-arm64.zip`**）をダウンロードします。
 2. **`AIUsageBar.app`** を `/Applications` フォルダにドラッグして起動します。
 3. **初回起動時の注意（アドホック署名ビルド）**：macOS で「開発元を確認できない」と表示された場合は、右クリック → **開く** を選択するか、ターミナルで以下を一度実行してください：
    ```bash
@@ -41,12 +42,14 @@
 
 ## 主な機能
 
-- **メニューバー常駐表示（`$` / `%` / `$·%` 切替）**：本日の利用額（`$`）、残量パーセント（`%`）、併用（`$·%`）、アカウント総残高、本日のトークン数をメニューバーに表示。ポップオーバー上部からワンクリックで切替可能。
-- **予算・クォータアラート**：日次予算またはメイン枠が `80%` / `95%` に達するとアイコンとプログレスバーの色が自動変化。
-- **ローカル AI ツール自動検出**：`/Applications`・`~/Applications`・CLI パス・ログディレクトリをスキャンし、インストール済みの AI ツール（Claude Code、Codex CLI、Gemini CLI、Antigravity、Cursor、Claude Desktop、ChatGPT、Windsurf、Trae、VS Code Copilot、Ollama、LM Studio）を検出してワンクリックで監視開始。
-- **独立したネイティブ設定ウィンドウ**：`NSWindow` ベースの設定画面で `⌘V` 貼り付けやキー表示切替に対応。
-- **7日間トレンドグラフ & モデル別内訳**：直近7日間の消費バーチャート、カテゴリ別フィルタ、モデルごとのトークン・コスト詳細表示を搭載。
-- **安全・プライバシー重視**：API キーや Cookie は macOS キーチェーンに保存され、外部サーバーへのテレメトリ送信は一切ありません。
+- **複数 AI をメニューバーに並列表示**：選択したすべての AI ツールの**実アプリ/ブランドアイコン＋リアルタイム利用量**（`$` / `%` / `$·%` 切替）を macOS メニューバーに横並び表示（ライト/ダーク自動対応）。コンパクト集計モードにも対応。
+- **専用の「表示管理」設定ページ**：監視の ON/OFF、メニューバーへの表示切替、並び替え、カスタムリレー/サブスクのワンクリック削除を一画面で完結。
+- **自動同期 & ローカル API 自動検出**：
+  - 30 秒〜30 分間隔の自動バックグラウンド同期、スリープ復帰時・ポップオーバー表示時の自動更新、サブスク周期の自動リセットに対応。
+  - `~/.zshrc`、`~/.claude/settings.json`、`~/.gemini/.env`、`~/.codex/config.toml`、`~/.config/gcloud` から API キーやリレー設定を自動検出して同期（手動で無効化・削除した項目は再有効化しません）。
+- **Antigravity リアルタイムクォータ同期**：公式 `agy usage --json` CLI を呼び出し、5 時間枠・週間枠の残りパーセントとリセットカウントダウンをリアルタイム表示。
+- **ネイティブ `.app` アイコン対応**：LaunchServices 経由で `Gemini.app`、`Claude.app`、`ChatGPT.app`、`Cursor.app` などの実アイコンを表示。
+- **7日間トレンドグラフ & モデル別内訳**：直近7日間の消費チャートとモデル別のトークン・コスト内訳を展開表示。
 
 ---
 
@@ -54,10 +57,11 @@
 
 | カテゴリ | サービス / ツール | 取得方法 | 主な指標 |
 | :--- | :--- | :--- | :--- |
+| **公式 CLI（クラウド枠）** | **Google Antigravity** | 公式 `agy usage --json` CLI（テキストフォールバック対応） | 5時間枠・週間枠の残り `%` とリセット残時間 |
 | **ローカル CLI（キー不要）** | **Claude Code** | `~/.claude/projects/**/*.jsonl` を自動解析 | 本日 / 30日間トークン・モデル別内訳・推定コスト |
 | **ローカル CLI（キー不要）** | **OpenAI Codex CLI** | `~/.codex/sessions/**/*.jsonl` を自動解析 | 差分トークン・推定コスト・5時間 / 7日間制限バー |
-| **ローカル CLI（キー不要）** | **Gemini CLI** | `~/.gemini/tmp/**/chats/session-*.json(l)` を自動解析 | 入力 / キャッシュ / 出力 / 思考トークン・推定コスト |
-| **公式 API** | **Google Gemini API** | GCP Cloud Monitoring または `GEMINI_API_KEY` 接続確認 | 本日の API リクエスト数・日次枠 / 接続状態 |
+| **ローカル CLI（キー不要）** | **Gemini CLI** | `~/.gemini/tmp/**/chats/session-*.json(l)`（`$set.messages` 対応） | 入力 / キャッシュ / 出力 / 思考トークン・推定コスト |
+| **公式 API** | **Google Gemini API** | GCP Cloud Monitoring（`gcloud` 自動トークン更新）または `GEMINI_API_KEY` | 本日の API リクエスト数・日次枠 / 接続状態 |
 | **公式 API** | **OpenAI API** | Organization Costs API (`sk-admin-...`) | 本日 / 今月の実請求額・月間予算進捗 |
 | **公式 API** | **Anthropic API** | Cost Report API (`sk-ant-admin...`) | 本日 / 今月の実請求額・月間予算進捗 |
 | **公式 API** | **DeepSeek API** | 公式 Balance API | USD / CNY 残高・チャージ / 付与残高内訳 |
@@ -65,7 +69,7 @@
 | **アグリゲーター / リレー** | **OpenRouter** | `/api/v1/auth/key` + `/api/v1/credits` | 残高・本日 / 今月 / 累計消費額 |
 | **アグリゲーター / リレー** | **One API / New API** | 複数カスタムリレー対応（`/v1/dashboard/billing/*`・`/api/user/self`） | 残高・クォータ使用率 |
 | **サブスクリプション** | **Cursor** | `WorkosCursorSessionToken` 自動同期または手動カウント | 高速リクエスト残数・リセットまでのカウントダウン |
-| **サブスクリプション** | **カスタムプラン追跡** | Antigravity / Gemini、Claude Pro、ChatGPT Plus、Copilot、Windsurf、Trae プリセット内蔵 | 5時間 / 日次 / 週次 / 月次リセット管理・クイック `+1` / `+10` |
+| **サブスクリプション** | **カスタムプラン追跡** | Claude Pro、ChatGPT Plus、Copilot、Windsurf、Trae プリセット内蔵 | 5時間 / 日次 / 週次 / 月次リセット管理・クイック `+1` / `+10` |
 
 ---
 
@@ -80,14 +84,25 @@ cd AIUsageBar
 # ユニットテストを実行
 swift test
 
-# .app をビルド
+# .app をビルド（VERSION を自動読み込み、AppIcon.icns を生成）
 chmod +x scripts/build_app.sh scripts/package_release.sh
 ./scripts/build_app.sh
 open dist/AIUsageBar.app
 
 # リリース用 .dmg / .zip を生成
-./scripts/package_release.sh v1.0.0
+./scripts/package_release.sh v1.3.2
 ```
+
+---
+
+## 変更履歴
+
+- **v1.3.2**：`VERSION`・`Info.plist`・多言語 README のバージョンとダウンロード案内を同期。
+- **v1.3.1**：無効化・削除したリレーの再有効化バグを修正、表示管理でのワンクリック削除、`Gemini.app` 実アイコンおよび Antigravity 専用アイコン対応。
+- **v1.3.0**：公式 `agy usage --json` による Antigravity 5時間/週間枠のリアルタイム同期を追加。
+- **v1.2.0**：シェル/CLI 設定からのローカル API 自動検出・同期および `gcloud` 自動トークン更新を追加。
+- **v1.1.0**：複数 AI のメニューバー並列表示、専用「表示管理」ページ、スリープ復帰時自動同期を追加。
+- **v1.0.0〜v1.0.2**：初回リリース、ブランド/実アプリアイコン対応、Gemini CLI `$set.messages` 形式サポート。
 
 ---
 

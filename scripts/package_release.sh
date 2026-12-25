@@ -3,7 +3,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="AIUsageBar"
-VERSION="${1:-v1.0.0}"
+DEFAULT_VERSION="v$(cat "$ROOT_DIR/VERSION" 2>/dev/null | tr -d '[:space:]' || echo "1.0.0")"
+VERSION="${1:-$DEFAULT_VERSION}"
 shift || true
 
 ARCH="$(uname -m)"
@@ -15,7 +16,7 @@ ZIP_PATH="$DIST_DIR/$ZIP_NAME"
 DMG_PATH="$DIST_DIR/$DMG_NAME"
 SUMS_PATH="$DIST_DIR/SHA256SUMS.txt"
 
-"$ROOT_DIR/scripts/build_app.sh" "$@"
+APP_VERSION="${VERSION#v}" "$ROOT_DIR/scripts/build_app.sh" "$@"
 
 echo "🗜️ Creating ZIP archive ($ZIP_NAME)..."
 rm -f "$ZIP_PATH"
