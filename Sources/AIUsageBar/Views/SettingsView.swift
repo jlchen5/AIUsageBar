@@ -122,12 +122,24 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("全部展示在工具栏") {
-                    viewModel.showAllEnabledInMenuBar()
-                    savedBanner = "已将所有已启用 AI 展示在顶部工具栏"
+                HStack(spacing: 6) {
+                    Button {
+                        let count = viewModel.scanAndSyncLocalAPIs(applyImport: true)
+                        loadSecretDrafts()
+                        savedBanner = count > 0 ? "已自动同步 \(count) 项本机 API" : "已重新扫描本机 API"
+                    } label: {
+                        Label("自动获取 API", systemImage: "key.viewfinder")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+
+                    Button("全部展示在工具栏") {
+                        viewModel.showAllEnabledInMenuBar()
+                        savedBanner = "已将所有已启用 AI 展示在顶部工具栏"
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
             }
 
             // Quick bar for toolbar layout + auto-sync
@@ -185,6 +197,22 @@ struct SettingsView: View {
                             .frame(width: 110)
                         }
                     }
+
+                    Divider()
+
+                    Toggle("自动扫描并同步本机 API 配置（~/.zshrc、Claude/Codex/Gemini/gcloud 配置）", isOn: Binding(
+                        get: { viewModel.config.autoSyncLocalAPIs },
+                        set: {
+                            viewModel.config.autoSyncLocalAPIs = $0
+                            if $0 {
+                                _ = viewModel.scanAndSyncLocalAPIs(applyImport: true)
+                                loadSecretDrafts()
+                            } else {
+                                viewModel.saveConfigAndRefresh()
+                            }
+                        }
+                    ))
+                    .font(.system(size: 11.5))
                 }
                 .padding(6)
             }
@@ -397,6 +425,84 @@ struct SettingsView: View {
                     }
                 }
             }
+
+            Divider()
+
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("自动发现的本机 API 与中转站配置")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("自动读取 ~/.zshrc、~/.claude/settings.json、~/.gemini/.env、~/.codex/config.toml、~/.config/gcloud")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("一键扫描并同步 API") {
+                    let imported = viewModel.scanAndSyncLocalAPIs(applyImport: true)
+                    loadSecretDrafts()
+                    savedBanner = imported > 0 ? "已导入并同步 \(imported) 项 API 配置" : "已完成 API 扫描"
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            }
+
+            if viewModel.discoveredAPIs.isEmpty {
+                Text("暂未在本机 Shell / CLI 配置文件中检测到 API Key。将 API Key 写入 ~/.zshrc（如 export DEEPSEEK_API_KEY=...）或 ~/.claude/settings.json 后可一键自动同步。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 4)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(viewModel.discoveredAPIs) { cred in
+                        GroupBox {
+                            HStack(spacing: 10) {
+                                BrandIconView(brand: cred.target.brand, size: 28)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(cred.suggestedName ?? cred.target.displayName)
+                                            .font(.system(size: 12.5, weight: .semibold))
+                                        Text(cred.sourceFile)
+                                            .font(.system(size: 9.5, design: .monospaced))
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 1)
+                                            .background(Capsule().fill(Color.primary.opacity(0.08)))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    HStack(spacing: 6) {
+                                        Text("\(cred.envVarName) = \(cred.maskedValue)")
+                                            .font(.system(size: 10.5, design: .monospaced))
+                                            .foregroundStyle(.secondary)
+                                        if let base = cred.baseURL {
+                                            Text("· \(base)")
+                                                .font(.system(size: 10, design: .monospaced))
+                                                .foregroundStyle(.tertiary)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                }
+
+                                Spacer()
+
+                                if cred.target.canAutoSyncDirectly {
+                                    Button("导入同步") {
+                                        _ = viewModel.importDiscoveredAPI(cred)
+                                        loadSecretDrafts()
+                                        savedBanner = "已同步 \(cred.target.displayName)"
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                } else {
+                                    Text("需 Admin Key")
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(.orange)
+                                }
+                            }
+                            .padding(3)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -539,7 +645,9 @@ struct SettingsView: View {
                         TextField("GCP Project ID (可选，用于拉取实时请求数)", text: $viewModel.config.geminiGCPProjectId)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(size: 11.5, design: .monospaced))
-                        SecretInputField(placeholder: "GCP OAuth Access Token (gcloud auth print-access-token)", text: $geminiGCPTokenDraft)
+                        Toggle("自动调用本地 gcloud 刷新 Access Token（免手动粘贴）", isOn: $viewModel.config.geminiUseGcloudAuth)
+                            .font(.system(size: 11.5))
+                        SecretInputField(placeholder: "手动 GCP Access Token (留空则自动使用 gcloud)", text: $geminiGCPTokenDraft)
                         HStack {
                             Text("每日请求配额上限")
                                 .font(.system(size: 11.5))

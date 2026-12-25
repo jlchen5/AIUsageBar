@@ -28,6 +28,7 @@ public final class UsageViewModel {
     public var launchAtLoginEnabled: Bool = false
     public var statusMessage: String? = nil
     public var detectedTools: [DetectedAITool] = []
+    public var discoveredAPIs: [DiscoveredAPICredential] = []
     public var lastSyncTime: Date = .distantPast
 
     private let configStore: ConfigStore
@@ -49,6 +50,11 @@ public final class UsageViewModel {
         self.launchAtLoginEnabled = (SMAppService.mainApp.status == .enabled)
 
         scanLocalAITools(applyAutoEnable: !config.hasPerformedInitialAutoDetect)
+        if config.autoSyncLocalAPIs {
+            _ = scanAndSyncLocalAPIs(applyImport: true, refreshAfter: false)
+        } else {
+            _ = scanAndSyncLocalAPIs(applyImport: false, refreshAfter: false)
+        }
         setupWakeAutoSync()
         startAutoRefreshLoop()
         Task {
@@ -391,6 +397,147 @@ public final class UsageViewModel {
         statusMessage = "已将所有已启用 AI 展示在顶部工具栏"
     }
 
+    // MARK: - Local API Auto-Discovery & Auto-Sync
+
+    @discardableResult
+    public func scanAndSyncLocalAPIs(applyImport: Bool, refreshAfter: Bool = true) -> Int {
+        let found = LocalAPIDiscovery.scan()
+        self.discoveredAPIs = found
+        guard applyImport else { return 0 }
+
+        var importedCount = 0
+        for cred in found where cred.target.canAutoSyncDirectly {
+            if importDiscoveredAPI(cred, refreshImmediately: false) {
+                importedCount += 1
+            }
+        }
+
+        if importedCount > 0 {
+            configStore.save(config)
+            statusMessage = "已自动获取并同步 \(importedCount) 项本机 API 配置"
+            if refreshAfter {
+                Task { await refreshNow() }
+            }
+        } else if refreshAfter {
+            statusMessage = found.isEmpty
+                ? "未在 ~/.zshrc 或本地 CLI 配置中检测到 API Key"
+                : "已扫描到 \(found.count) 项本地 API（已全部同步或需 Admin Key）"
+        }
+        return importedCount
+    }
+
+    @discardableResult
+    public func importDiscoveredAPI(_ cred: DiscoveredAPICredential, refreshImmediately: Bool = true) -> Bool {
+        guard cred.target.canAutoSyncDirectly else { return false }
+        var changed = false
+
+        switch cred.target {
+        case .openAIAdmin:
+            if secretStore.load(account: AppConfig.defaultKeychainOpenAIAdminKey) != cred.secretValue {
+                try? secretStore.save(secret: cred.secretValue, for: AppConfig.defaultKeychainOpenAIAdminKey)
+                changed = true
+            }
+            if !config.enableOpenAIBilling {
+                config.enableOpenAIBilling = true
+                changed = true
+            }
+
+        case .anthropicAdmin:
+            if secretStore.load(account: AppConfig.defaultKeychainAnthropicAdminKey) != cred.secretValue {
+                try? secretStore.save(secret: cred.secretValue, for: AppConfig.defaultKeychainAnthropicAdminKey)
+                changed = true
+            }
+            if !config.enableAnthropicBilling {
+                config.enableAnthropicBilling = true
+                changed = true
+            }
+
+        case .openRouter:
+            if secretStore.load(account: AppConfig.defaultKeychainOpenRouterKey) != cred.secretValue {
+                try? secretStore.save(secret: cred.secretValue, for: AppConfig.defaultKeychainOpenRouterKey)
+                changed = true
+            }
+            if !config.enableOpenRouter {
+                config.enableOpenRouter = true
+                changed = true
+            }
+
+        case .deepSeek:
+            if secretStore.load(account: AppConfig.defaultKeychainDeepSeekKey) != cred.secretValue {
+                try? secretStore.save(secret: cred.secretValue, for: AppConfig.defaultKeychainDeepSeekKey)
+                changed = true
+            }
+            if !config.enableDeepSeek {
+                config.enableDeepSeek = true
+                changed = true
+            }
+
+        case .moonshot:
+            if secretStore.load(account: AppConfig.defaultKeychainMoonshotKey) != cred.secretValue {
+                try? secretStore.save(secret: cred.secretValue, for: AppConfig.defaultKeychainMoonshotKey)
+                changed = true
+            }
+            if !config.enableMoonshot {
+                config.enableMoonshot = true
+                changed = true
+            }
+
+        case .geminiAPIKey:
+            if secretStore.load(account: AppConfig.defaultKeychainGeminiAPIKey) != cred.secretValue {
+                try? secretStore.save(secret: cred.secretValue, for: AppConfig.defaultKeychainGeminiAPIKey)
+                changed = true
+            }
+            if !config.enableGeminiAPI {
+                config.enableGeminiAPI = true
+                changed = true
+            }
+
+        case .geminiGCPProject:
+            if config.geminiGCPProjectId != cred.secretValue {
+                config.geminiGCPProjectId = cred.secretValue
+                changed = true
+            }
+            if !config.enableGeminiAPI {
+                config.enableGeminiAPI = true
+                changed = true
+            }
+
+        case .customRelay:
+            guard let base = cred.baseURL, !base.isEmpty else { return false }
+            if let idx = config.relays.firstIndex(where: { RelayAPIProvider.normalizeBaseURL($0.baseURL) == base }) {
+                let relay = config.relays[idx]
+                if secretStore.load(account: relay.keychainAccount) != cred.secretValue {
+                    try? secretStore.save(secret: cred.secretValue, for: relay.keychainAccount)
+                    changed = true
+                }
+                if !config.relays[idx].isEnabled {
+                    config.relays[idx].isEnabled = true
+                    changed = true
+                }
+            } else {
+                let relay = RelayConfig(
+                    name: cred.suggestedName ?? "自动发现中转站",
+                    baseURL: base,
+                    userId: "",
+                    quotaPerDollar: 500_000,
+                    isEnabled: true
+                )
+                config.relays.append(relay)
+                try? secretStore.save(secret: cred.secretValue, for: relay.keychainAccount)
+                changed = true
+            }
+
+        case .openAIStandardKeyNote, .anthropicStandardKeyNote:
+            return false
+        }
+
+        if refreshImmediately && changed {
+            statusMessage = "已导入 \(cred.target.displayName)"
+            saveConfigAndRefresh()
+        }
+        return changed
+    }
+
     // MARK: - Local AI Auto-Discovery
 
     public func scanLocalAITools(applyAutoEnable: Bool = false) {
@@ -530,6 +677,9 @@ public final class UsageViewModel {
 
     public func refreshNow() async {
         rolloverExpiredSubscriptionsIfNeeded(now: Date())
+        if config.autoSyncLocalAPIs {
+            _ = scanAndSyncLocalAPIs(applyImport: true, refreshAfter: false)
+        }
         refreshTask?.cancel()
         isRefreshing = true
         let currentConfig = config

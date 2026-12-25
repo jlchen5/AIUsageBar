@@ -336,4 +336,53 @@ final class AIUsageCoreTests: XCTestCase {
         XCTAssertTrue(msSnap.status.isHealthy)
         XCTAssertEqual(msSnap.remainingBalanceUSD ?? 0, 10.0, accuracy: 0.01)
     }
+
+    func testLocalAPIDiscoveryParsesShellClaudeRelayAndGcloud() throws {
+        let tmpHome = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let claudeDir = tmpHome.appendingPathComponent(".claude")
+        let gcloudDir = tmpHome.appendingPathComponent(".config/gcloud/configurations")
+        try FileManager.default.createDirectory(at: claudeDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: gcloudDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpHome) }
+
+        let zshrc = """
+        # Comment line
+        export OPENROUTER_API_KEY="sk-or-v1-1234567890abcdef"
+        export DEEPSEEK_API_KEY='sk-ds-998877665544'
+        export GEMINI_API_KEY=AIzaSyTestKey123456789
+        export OPENAI_ADMIN_KEY=sk-admin-secret123456
+        """
+        try zshrc.write(to: tmpHome.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
+
+        let claudeSettings = """
+        {
+          "env": {
+            "ANTHROPIC_BASE_URL": "https://relay.mycorp.ai/v1",
+            "ANTHROPIC_AUTH_TOKEN": "sk-relay-token-abcdef1234"
+          }
+        }
+        """
+        try claudeSettings.write(to: claudeDir.appendingPathComponent("settings.json"), atomically: true, encoding: .utf8)
+
+        let gcloudCfg = """
+        [core]
+        project = my-gemini-gcp-project
+        """
+        try gcloudCfg.write(to: gcloudDir.appendingPathComponent("config_default"), atomically: true, encoding: .utf8)
+
+        let discovered = LocalAPIDiscovery.scan(extraEnv: [:], homeDirectory: tmpHome.path)
+        let targets = Set(discovered.map(\.target))
+
+        XCTAssertTrue(targets.contains(.openRouter))
+        XCTAssertTrue(targets.contains(.deepSeek))
+        XCTAssertTrue(targets.contains(.geminiAPIKey))
+        XCTAssertTrue(targets.contains(.openAIAdmin))
+        XCTAssertTrue(targets.contains(.geminiGCPProject))
+        XCTAssertTrue(targets.contains(.customRelay))
+
+        let relay = discovered.first { $0.target == .customRelay }
+        XCTAssertEqual(relay?.baseURL, "https://relay.mycorp.ai")
+        XCTAssertEqual(relay?.sourceFile, "~/.claude/settings.json")
+        XCTAssertEqual(discovered.first { $0.target == .geminiGCPProject }?.secretValue, "my-gemini-gcp-project")
+    }
 }

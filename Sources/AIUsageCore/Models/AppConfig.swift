@@ -188,6 +188,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     /// "auto" follows the active primary provider, "default" uses generic AIUsageBar icon, or a specific provider ID
     public var menuBarIconSource: String = "auto"
     public var autoSyncEnabled: Bool = true
+    public var autoSyncLocalAPIs: Bool = true
     public var refreshIntervalSeconds: Int = 60
     public var refreshIntervalMinutes: Int = 1
     public var dailyBudgetUSD: Double = 20.0
@@ -212,6 +213,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var anthropicMonthlyBudgetUSD: Double = 100.0
     public var enableGeminiAPI: Bool = false
     public var geminiGCPProjectId: String = ""
+    public var geminiUseGcloudAuth: Bool = true
     public var geminiDailyRequestLimit: Int = 1500
     public var enableDeepSeek: Bool = false
     public var enableMoonshot: Bool = false
@@ -235,6 +237,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         case menuBarDisplayMode
         case menuBarIconSource
         case autoSyncEnabled
+        case autoSyncLocalAPIs
         case refreshIntervalSeconds
         case refreshIntervalMinutes
         case dailyBudgetUSD
@@ -253,6 +256,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         case anthropicMonthlyBudgetUSD
         case enableGeminiAPI
         case geminiGCPProjectId
+        case geminiUseGcloudAuth
         case geminiDailyRequestLimit
         case enableDeepSeek
         case enableMoonshot
@@ -272,6 +276,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.menuBarDisplayMode = try c.decodeIfPresent(MenuBarDisplayMode.self, forKey: .menuBarDisplayMode) ?? .smartCostOrQuota
         self.menuBarIconSource = try c.decodeIfPresent(String.self, forKey: .menuBarIconSource) ?? "auto"
         self.autoSyncEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoSyncEnabled) ?? true
+        self.autoSyncLocalAPIs = try c.decodeIfPresent(Bool.self, forKey: .autoSyncLocalAPIs) ?? true
         let decodedMinutes = try c.decodeIfPresent(Int.self, forKey: .refreshIntervalMinutes) ?? 1
         self.refreshIntervalMinutes = decodedMinutes
         if let decodedSeconds = try c.decodeIfPresent(Int.self, forKey: .refreshIntervalSeconds) {
@@ -295,6 +300,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.anthropicMonthlyBudgetUSD = try c.decodeIfPresent(Double.self, forKey: .anthropicMonthlyBudgetUSD) ?? 100.0
         self.enableGeminiAPI = try c.decodeIfPresent(Bool.self, forKey: .enableGeminiAPI) ?? false
         self.geminiGCPProjectId = try c.decodeIfPresent(String.self, forKey: .geminiGCPProjectId) ?? ""
+        self.geminiUseGcloudAuth = try c.decodeIfPresent(Bool.self, forKey: .geminiUseGcloudAuth) ?? true
         self.geminiDailyRequestLimit = try c.decodeIfPresent(Int.self, forKey: .geminiDailyRequestLimit) ?? 1500
         self.enableDeepSeek = try c.decodeIfPresent(Bool.self, forKey: .enableDeepSeek) ?? false
         self.enableMoonshot = try c.decodeIfPresent(Bool.self, forKey: .enableMoonshot) ?? false

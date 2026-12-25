@@ -419,6 +419,7 @@ public final class UsageEngine: Sendable {
                 apiKey: key,
                 gcpProjectId: config.geminiGCPProjectId,
                 gcpAccessToken: token,
+                useGcloudCLIAuth: config.geminiUseGcloudAuth,
                 dailyRequestLimit: config.geminiDailyRequestLimit,
                 httpClient: httpClient
             ))

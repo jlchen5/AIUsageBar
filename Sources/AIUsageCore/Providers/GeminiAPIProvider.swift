@@ -13,6 +13,7 @@ public struct GeminiAPIProvider: UsageProvider {
     private let apiKey: String?
     private let gcpProjectId: String
     private let gcpAccessToken: String?
+    private let useGcloudCLIAuth: Bool
     private let dailyRequestLimit: Int
     private let httpClient: HTTPFetching
     private let calendar: Calendar
@@ -21,6 +22,7 @@ public struct GeminiAPIProvider: UsageProvider {
         apiKey: String?,
         gcpProjectId: String = "",
         gcpAccessToken: String? = nil,
+        useGcloudCLIAuth: Bool = true,
         dailyRequestLimit: Int = 1500,
         httpClient: HTTPFetching = URLSessionHTTPClient(),
         calendar: Calendar = .current
@@ -28,15 +30,26 @@ public struct GeminiAPIProvider: UsageProvider {
         self.apiKey = apiKey
         self.gcpProjectId = gcpProjectId.trimmingCharacters(in: .whitespacesAndNewlines)
         self.gcpAccessToken = gcpAccessToken?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.useGcloudCLIAuth = useGcloudCLIAuth
         self.dailyRequestLimit = max(1, dailyRequestLimit)
         self.httpClient = httpClient
         self.calendar = calendar
     }
 
     public func fetchUsage(now: Date = Date()) async -> ProviderUsageSnapshot {
-        // Mode 1: Google Cloud Monitoring API (real request metrics)
-        if !gcpProjectId.isEmpty, let token = gcpAccessToken, !token.isEmpty {
-            return await fetchGCPMonitoring(projectId: gcpProjectId, token: token, now: now)
+        // Mode 1: Google Cloud Monitoring API (manual token OR auto-refreshed via local `gcloud` CLI)
+        if !gcpProjectId.isEmpty {
+            let resolvedToken: String?
+            if let token = gcpAccessToken, !token.isEmpty {
+                resolvedToken = token
+            } else if useGcloudCLIAuth {
+                resolvedToken = Self.fetchGcloudAccessToken()
+            } else {
+                resolvedToken = nil
+            }
+            if let token = resolvedToken, !token.isEmpty {
+                return await fetchGCPMonitoring(projectId: gcpProjectId, token: token, now: now)
+            }
         }
 
         // Mode 2: Google AI Studio API Key live check
@@ -176,6 +189,34 @@ public struct GeminiAPIProvider: UsageProvider {
             )
         } catch {
             return errorSnapshot("网络错误：\(error.localizedDescription)", now: now)
+        }
+    }
+
+    private static func fetchGcloudAccessToken() -> String? {
+        let candidates = [
+            "/opt/homebrew/bin/gcloud",
+            "/usr/local/bin/gcloud",
+            DateParsing.expandTilde("~/google-cloud-sdk/bin/gcloud"),
+            "/opt/homebrew/share/google-cloud-sdk/bin/gcloud"
+        ]
+        guard let binary = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+            return nil
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: binary)
+        process.arguments = ["auth", "print-access-token"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = Pipe()
+        do {
+            try process.run()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { return nil }
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            let token = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (token?.isEmpty == false) ? token : nil
+        } catch {
+            return nil
         }
     }
 
