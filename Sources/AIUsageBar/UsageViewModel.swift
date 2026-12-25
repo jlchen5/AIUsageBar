@@ -50,6 +50,7 @@ public final class UsageViewModel {
         self.launchAtLoginEnabled = (SMAppService.mainApp.status == .enabled)
 
         scanLocalAITools(applyAutoEnable: !config.hasPerformedInitialAutoDetect)
+        cleanupRedundantAntigravityManualSubscription()
         if config.autoSyncLocalAPIs {
             _ = scanAndSyncLocalAPIs(applyImport: true, refreshAfter: false)
         } else {
@@ -370,17 +371,33 @@ public final class UsageViewModel {
         case "codex_cli": config.enableCodexCLI = enabled
         case "gemini_cli": config.enableGeminiCLI = enabled
         case "cursor": config.enableCursor = enabled
-        case "gemini_api": config.enableGeminiAPI = enabled
-        case "openai_billing": config.enableOpenAIBilling = enabled
-        case "anthropic_billing": config.enableAnthropicBilling = enabled
-        case "deepseek_api": config.enableDeepSeek = enabled
-        case "moonshot_api": config.enableMoonshot = enabled
-        case "openrouter": config.enableOpenRouter = enabled
+        case "gemini_api":
+            config.enableGeminiAPI = enabled
+            updateIgnoredAutoSyncKey("gemini_api", ignored: !enabled)
+        case "openai_billing":
+            config.enableOpenAIBilling = enabled
+            updateIgnoredAutoSyncKey("openai_billing", ignored: !enabled)
+        case "anthropic_billing":
+            config.enableAnthropicBilling = enabled
+            updateIgnoredAutoSyncKey("anthropic_billing", ignored: !enabled)
+        case "deepseek_api":
+            config.enableDeepSeek = enabled
+            updateIgnoredAutoSyncKey("deepseek_api", ignored: !enabled)
+        case "moonshot_api":
+            config.enableMoonshot = enabled
+            updateIgnoredAutoSyncKey("moonshot_api", ignored: !enabled)
+        case "openrouter":
+            config.enableOpenRouter = enabled
+            updateIgnoredAutoSyncKey("openrouter", ignored: !enabled)
         default:
             if providerId.hasPrefix("relay_") {
                 let rid = String(providerId.dropFirst("relay_".count))
                 if let idx = config.relays.firstIndex(where: { $0.id == rid }) {
                     config.relays[idx].isEnabled = enabled
+                    let normURL = RelayAPIProvider.normalizeBaseURL(config.relays[idx].baseURL)
+                    if !normURL.isEmpty {
+                        updateIgnoredAutoSyncKey("relay_url:\(normURL)", ignored: !enabled)
+                    }
                 }
             } else if providerId.hasPrefix("sub_") {
                 let sid = String(providerId.dropFirst("sub_".count))
@@ -393,6 +410,43 @@ public final class UsageViewModel {
             config.providerDisplayOrder.append(providerId)
         }
         saveConfigAndRefresh()
+    }
+
+    public func canDeleteSoftware(providerId: String) -> Bool {
+        providerId.hasPrefix("relay_") || providerId.hasPrefix("sub_")
+    }
+
+    public func deleteSoftware(providerId: String) {
+        if providerId.hasPrefix("relay_") {
+            removeRelay(id: String(providerId.dropFirst("relay_".count)))
+        } else if providerId.hasPrefix("sub_") {
+            removeSubscription(id: String(providerId.dropFirst("sub_".count)))
+        }
+    }
+
+    private func updateIgnoredAutoSyncKey(_ key: String, ignored: Bool) {
+        if ignored {
+            if !config.ignoredAutoSyncKeys.contains(key) {
+                config.ignoredAutoSyncKeys.append(key)
+            }
+        } else {
+            config.ignoredAutoSyncKeys.removeAll { $0 == key }
+        }
+    }
+
+    private func cleanupRedundantAntigravityManualSubscription() {
+        guard config.enableAntigravityCLI,
+              AntigravityCLIProvider.locateAgyBinary(customPath: config.antigravityCLIPath) != nil else {
+            return
+        }
+        let before = config.customSubscriptions.count
+        config.customSubscriptions.removeAll { plan in
+            let lower = plan.name.lowercased()
+            return plan.usedCount == 0 && (lower.contains("antigravity") || lower == "gemini / antigravity")
+        }
+        if config.customSubscriptions.count != before {
+            configStore.save(config)
+        }
     }
 
     public func moveProvider(providerId: String, direction: Int) {
@@ -415,14 +469,17 @@ public final class UsageViewModel {
     // MARK: - Local API Auto-Discovery & Auto-Sync
 
     @discardableResult
-    public func scanAndSyncLocalAPIs(applyImport: Bool, refreshAfter: Bool = true) -> Int {
+    public func scanAndSyncLocalAPIs(applyImport: Bool, refreshAfter: Bool = true, respectIgnored: Bool = true) -> Int {
         let found = LocalAPIDiscovery.scan()
         self.discoveredAPIs = found
         guard applyImport else { return 0 }
 
         var importedCount = 0
         for cred in found where cred.target.canAutoSyncDirectly {
-            if importDiscoveredAPI(cred, refreshImmediately: false) {
+            if respectIgnored && isCredentialIgnored(cred) {
+                continue
+            }
+            if importDiscoveredAPI(cred, refreshImmediately: false, forceEnable: !respectIgnored) {
                 importedCount += 1
             }
         }
@@ -436,83 +493,113 @@ public final class UsageViewModel {
         } else if refreshAfter {
             statusMessage = found.isEmpty
                 ? "未在 ~/.zshrc 或本地 CLI 配置中检测到 API Key"
-                : "已扫描到 \(found.count) 项本地 API（已全部同步或需 Admin Key）"
+                : "已扫描到 \(found.count) 项本地 API（已全部同步或已被你手动关闭）"
         }
         return importedCount
     }
 
+    private func ignoreKey(for cred: DiscoveredAPICredential) -> String {
+        switch cred.target {
+        case .openAIAdmin: return "openai_billing"
+        case .anthropicAdmin: return "anthropic_billing"
+        case .openRouter: return "openrouter"
+        case .deepSeek: return "deepseek_api"
+        case .moonshot: return "moonshot_api"
+        case .geminiAPIKey, .geminiGCPProject: return "gemini_api"
+        case .customRelay:
+            let base = RelayAPIProvider.normalizeBaseURL(cred.baseURL ?? "")
+            return "relay_url:\(base)"
+        case .openAIStandardKeyNote, .anthropicStandardKeyNote:
+            return cred.id
+        }
+    }
+
+    private func isCredentialIgnored(_ cred: DiscoveredAPICredential) -> Bool {
+        config.ignoredAutoSyncKeys.contains(ignoreKey(for: cred))
+    }
+
     @discardableResult
-    public func importDiscoveredAPI(_ cred: DiscoveredAPICredential, refreshImmediately: Bool = true) -> Bool {
+    public func importDiscoveredAPI(_ cred: DiscoveredAPICredential, refreshImmediately: Bool = true, forceEnable: Bool = true) -> Bool {
         guard cred.target.canAutoSyncDirectly else { return false }
+        if forceEnable {
+            updateIgnoredAutoSyncKey(ignoreKey(for: cred), ignored: false)
+        }
         var changed = false
 
         switch cred.target {
         case .openAIAdmin:
-            if secretStore.load(account: AppConfig.defaultKeychainOpenAIAdminKey) != cred.secretValue {
+            let existing = secretStore.load(account: AppConfig.defaultKeychainOpenAIAdminKey)
+            if existing != cred.secretValue {
                 try? secretStore.save(secret: cred.secretValue, for: AppConfig.defaultKeychainOpenAIAdminKey)
                 changed = true
             }
-            if !config.enableOpenAIBilling {
+            if !config.enableOpenAIBilling && (forceEnable || existing == nil) {
                 config.enableOpenAIBilling = true
                 changed = true
             }
 
         case .anthropicAdmin:
-            if secretStore.load(account: AppConfig.defaultKeychainAnthropicAdminKey) != cred.secretValue {
+            let existing = secretStore.load(account: AppConfig.defaultKeychainAnthropicAdminKey)
+            if existing != cred.secretValue {
                 try? secretStore.save(secret: cred.secretValue, for: AppConfig.defaultKeychainAnthropicAdminKey)
                 changed = true
             }
-            if !config.enableAnthropicBilling {
+            if !config.enableAnthropicBilling && (forceEnable || existing == nil) {
                 config.enableAnthropicBilling = true
                 changed = true
             }
 
         case .openRouter:
-            if secretStore.load(account: AppConfig.defaultKeychainOpenRouterKey) != cred.secretValue {
+            let existing = secretStore.load(account: AppConfig.defaultKeychainOpenRouterKey)
+            if existing != cred.secretValue {
                 try? secretStore.save(secret: cred.secretValue, for: AppConfig.defaultKeychainOpenRouterKey)
                 changed = true
             }
-            if !config.enableOpenRouter {
+            if !config.enableOpenRouter && (forceEnable || existing == nil) {
                 config.enableOpenRouter = true
                 changed = true
             }
 
         case .deepSeek:
-            if secretStore.load(account: AppConfig.defaultKeychainDeepSeekKey) != cred.secretValue {
+            let existing = secretStore.load(account: AppConfig.defaultKeychainDeepSeekKey)
+            if existing != cred.secretValue {
                 try? secretStore.save(secret: cred.secretValue, for: AppConfig.defaultKeychainDeepSeekKey)
                 changed = true
             }
-            if !config.enableDeepSeek {
+            if !config.enableDeepSeek && (forceEnable || existing == nil) {
                 config.enableDeepSeek = true
                 changed = true
             }
 
         case .moonshot:
-            if secretStore.load(account: AppConfig.defaultKeychainMoonshotKey) != cred.secretValue {
+            let existing = secretStore.load(account: AppConfig.defaultKeychainMoonshotKey)
+            if existing != cred.secretValue {
                 try? secretStore.save(secret: cred.secretValue, for: AppConfig.defaultKeychainMoonshotKey)
                 changed = true
             }
-            if !config.enableMoonshot {
+            if !config.enableMoonshot && (forceEnable || existing == nil) {
                 config.enableMoonshot = true
                 changed = true
             }
 
         case .geminiAPIKey:
-            if secretStore.load(account: AppConfig.defaultKeychainGeminiAPIKey) != cred.secretValue {
+            let existing = secretStore.load(account: AppConfig.defaultKeychainGeminiAPIKey)
+            if existing != cred.secretValue {
                 try? secretStore.save(secret: cred.secretValue, for: AppConfig.defaultKeychainGeminiAPIKey)
                 changed = true
             }
-            if !config.enableGeminiAPI {
+            if !config.enableGeminiAPI && (forceEnable || existing == nil) {
                 config.enableGeminiAPI = true
                 changed = true
             }
 
         case .geminiGCPProject:
+            let wasEmpty = config.geminiGCPProjectId.isEmpty
             if config.geminiGCPProjectId != cred.secretValue {
                 config.geminiGCPProjectId = cred.secretValue
                 changed = true
             }
-            if !config.enableGeminiAPI {
+            if !config.enableGeminiAPI && (forceEnable || wasEmpty) {
                 config.enableGeminiAPI = true
                 changed = true
             }
@@ -525,7 +612,7 @@ public final class UsageViewModel {
                     try? secretStore.save(secret: cred.secretValue, for: relay.keychainAccount)
                     changed = true
                 }
-                if !config.relays[idx].isEnabled {
+                if forceEnable && !config.relays[idx].isEnabled {
                     config.relays[idx].isEnabled = true
                     changed = true
                 }
@@ -807,6 +894,10 @@ public final class UsageViewModel {
 
     public func removeRelay(id: String) {
         if let relay = config.relays.first(where: { $0.id == id }) {
+            let normURL = RelayAPIProvider.normalizeBaseURL(relay.baseURL)
+            if !normURL.isEmpty {
+                updateIgnoredAutoSyncKey("relay_url:\(normURL)", ignored: true)
+            }
             secretStore.delete(account: relay.keychainAccount)
         }
         config.relays.removeAll { $0.id == id }

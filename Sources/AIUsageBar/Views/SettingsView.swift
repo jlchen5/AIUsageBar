@@ -311,6 +311,18 @@ struct SettingsView: View {
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.mini)
+
+                            if viewModel.canDeleteSoftware(providerId: item.id) {
+                                Button(role: .destructive) {
+                                    viewModel.deleteSoftware(providerId: item.id)
+                                    savedBanner = "已删除 \(item.name)"
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 11))
+                                }
+                                .buttonStyle(.borderless)
+                                .help("删除该自定义配置")
+                            }
                         }
                         .padding(3)
                     }

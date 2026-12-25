@@ -197,6 +197,9 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var hiddenFromMenuBarIDs: [String] = []
     /// Custom left-to-right display order for providers
     public var providerDisplayOrder: [String] = []
+    /// Provider IDs or normalized relay base URLs explicitly disabled/deleted by the user,
+    /// so background LocalAPIDiscovery never re-enables or re-adds them.
+    public var ignoredAutoSyncKeys: [String] = []
 
     // Local CLI toggles
     public var enableClaudeCode: Bool = true
@@ -246,6 +249,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         case showZeroActivityProviders
         case hiddenFromMenuBarIDs
         case providerDisplayOrder
+        case ignoredAutoSyncKeys
         case enableClaudeCode
         case claudeProjectsPath
         case enableCodexCLI
@@ -292,6 +296,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.showZeroActivityProviders = try c.decodeIfPresent(Bool.self, forKey: .showZeroActivityProviders) ?? true
         self.hiddenFromMenuBarIDs = try c.decodeIfPresent([String].self, forKey: .hiddenFromMenuBarIDs) ?? []
         self.providerDisplayOrder = try c.decodeIfPresent([String].self, forKey: .providerDisplayOrder) ?? []
+        self.ignoredAutoSyncKeys = try c.decodeIfPresent([String].self, forKey: .ignoredAutoSyncKeys) ?? []
         self.enableClaudeCode = try c.decodeIfPresent(Bool.self, forKey: .enableClaudeCode) ?? true
         self.claudeProjectsPath = try c.decodeIfPresent(String.self, forKey: .claudeProjectsPath) ?? "~/.claude/projects"
         self.enableCodexCLI = try c.decodeIfPresent(Bool.self, forKey: .enableCodexCLI) ?? true

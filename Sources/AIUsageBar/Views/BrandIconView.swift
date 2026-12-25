@@ -55,9 +55,18 @@ final class BrandIconRenderer {
         if let cached = appIconCache[brand] { return cached }
         if missingAppIcon.contains(brand) { return nil }
 
-        let candidates = candidateAppPaths(for: brand)
+        // 1. Try resolving via macOS LaunchServices bundle identifier (finds app anywhere on disk)
+        for bundleID in candidateBundleIDs(for: brand) {
+            if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+                let icon = NSWorkspace.shared.icon(forFile: appURL.path)
+                appIconCache[brand] = icon
+                return icon
+            }
+        }
+
+        // 2. Fallback to standard /Applications and ~/Applications paths
         let fm = FileManager.default
-        for raw in candidates {
+        for raw in candidateAppPaths(for: brand) {
             let expanded = DateParsing.expandTilde(raw)
             if fm.fileExists(atPath: expanded) {
                 let icon = NSWorkspace.shared.icon(forFile: expanded)
@@ -69,10 +78,46 @@ final class BrandIconRenderer {
         return nil
     }
 
+    private func candidateBundleIDs(for brand: BrandIdentity) -> [String] {
+        switch brand {
+        case .antigravity:
+            return ["com.google.antigravity", "com.google.antigravity.app", "com.google.antigravity.ide"]
+        case .gemini:
+            return ["com.google.GeminiMacOS", "com.google.gemini"]
+        case .cursor:
+            return ["com.todesktop.230313mzl4w4u92"]
+        case .claude:
+            return ["com.anthropic.claudefordesktop"]
+        case .openai:
+            return ["com.openai.chat"]
+        case .windsurf:
+            return ["com.exafunction.windsurf"]
+        case .trae:
+            return ["com.trae.app", "cn.trae.app"]
+        case .ollama:
+            return ["com.electron.ollama"]
+        case .lmstudio:
+            return ["ai.elementlabs.lmstudio"]
+        default:
+            return []
+        }
+    }
+
     private func candidateAppPaths(for brand: BrandIdentity) -> [String] {
         switch brand {
         case .antigravity:
-            return ["/Applications/Antigravity.app", "~/Applications/Antigravity.app"]
+            return [
+                "/Applications/Antigravity.app",
+                "~/Applications/Antigravity.app",
+                "/Applications/Google Antigravity.app",
+                "~/Applications/Google Antigravity.app"
+            ]
+        case .gemini:
+            return [
+                "/Applications/Gemini.app",
+                "~/Applications/Gemini.app",
+                "/Applications/Google Gemini.app"
+            ]
         case .cursor:
             return ["/Applications/Cursor.app", "~/Applications/Cursor.app"]
         case .claude:
@@ -140,8 +185,11 @@ final class BrandIconRenderer {
             let r = box.width * 0.30
 
             switch brand {
-            case .gemini, .antigravity:
+            case .gemini:
                 self.drawFourPointStar(ctx: ctx, center: CGPoint(x: cx, y: cy), radius: r * 1.15, color: .white)
+
+            case .antigravity:
+                self.drawAntigravityDelta(ctx: ctx, center: CGPoint(x: cx, y: cy), radius: r * 1.15, lineWidth: max(1.6, size * 0.12))
 
             case .claude:
                 self.drawClaudeSunburst(ctx: ctx, center: CGPoint(x: cx, y: cy), radius: r * 1.12)
@@ -183,9 +231,9 @@ final class BrandIconRenderer {
     private func brandGradient(for brand: BrandIdentity) -> (NSColor, NSColor) {
         switch brand {
         case .gemini:
-            return (NSColor(hex: "#4285F4"), NSColor(hex: "#7C3AED"))
+            return (NSColor(hex: "#4285F4"), NSColor(hex: "#9B72CB"))
         case .antigravity:
-            return (NSColor(hex: "#2563EB"), NSColor(hex: "#06B6D4"))
+            return (NSColor(hex: "#182235"), NSColor(hex: "#0B1120"))
         case .claude:
             return (NSColor(hex: "#E07A57"), NSColor(hex: "#C45B38"))
         case .openai:
@@ -223,6 +271,40 @@ final class BrandIconRenderer {
         case .lmstudio: return "LM"
         default: return "AI"
         }
+    }
+
+    private func drawAntigravityDelta(ctx: CGContext, center: CGPoint, radius: CGFloat, lineWidth: CGFloat) {
+        // Distinct Antigravity floating prism/A-arc mark in Google signature blue-green-yellow-red
+        ctx.saveGState()
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.round)
+        ctx.setLineWidth(lineWidth)
+
+        let top = CGPoint(x: center.x, y: center.y + radius * 0.85)
+        let left = CGPoint(x: center.x - radius * 0.78, y: center.y - radius * 0.72)
+        let right = CGPoint(x: center.x + radius * 0.78, y: center.y - radius * 0.72)
+        let midCtrl = CGPoint(x: center.x, y: center.y + radius * 0.15)
+
+        // Left leg (Google Blue -> Green)
+        ctx.setStrokeColor(NSColor(hex: "#4285F4").cgColor)
+        ctx.move(to: left)
+        ctx.addQuadCurve(to: top, control: CGPoint(x: center.x - radius * 0.35, y: center.y + radius * 0.2))
+        ctx.strokePath()
+
+        // Right leg (Google Red -> Yellow)
+        ctx.setStrokeColor(NSColor(hex: "#EA4335").cgColor)
+        ctx.move(to: top)
+        ctx.addQuadCurve(to: right, control: CGPoint(x: center.x + radius * 0.35, y: center.y + radius * 0.2))
+        ctx.strokePath()
+
+        // Inner floating arc (Google Green / Yellow accent)
+        ctx.setStrokeColor(NSColor(hex: "#34A853").cgColor)
+        ctx.setLineWidth(max(1.2, lineWidth * 0.78))
+        ctx.move(to: CGPoint(x: center.x - radius * 0.42, y: center.y - radius * 0.32))
+        ctx.addQuadCurve(to: CGPoint(x: center.x + radius * 0.42, y: center.y - radius * 0.32), control: midCtrl)
+        ctx.strokePath()
+
+        ctx.restoreGState()
     }
 
     private func drawFourPointStar(ctx: CGContext, center: CGPoint, radius: CGFloat, color: NSColor) {
