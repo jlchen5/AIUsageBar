@@ -1,6 +1,6 @@
 import Foundation
 
-/// Fetches real-time Google Antigravity quota (5-hour & weekly remaining limits)
+/// Fetches real-time Google Antigravity quota (all model groups, 5-hour & weekly remaining limits)
 /// via the official documented `agy usage --json` CLI command (with plain-text fallback).
 public struct AntigravityCLIProvider: UsageProvider {
     public let id = "antigravity_cli"
@@ -19,6 +19,32 @@ public struct AntigravityCLIProvider: UsageProvider {
     }
 
     public func fetchUsage(now: Date = Date()) async -> ProviderUsageSnapshot {
+        let groupSnapshots = await fetchGroupSnapshots(now: now)
+        if groupSnapshots.count == 1, let single = groupSnapshots.first {
+            return single
+        }
+        let allQuotas = groupSnapshots.flatMap(\.quotas)
+        let summaryParts = groupSnapshots.compactMap { snap -> String? in
+            guard let q = snap.primaryQuota else { return nil }
+            return "\(snap.name) \(UsageFormatter.percent(q.remainingFraction))"
+        }
+        return ProviderUsageSnapshot(
+            id: id,
+            name: name,
+            category: category,
+            symbolName: "sparkles",
+            accentHex: "#2563EB",
+            status: groupSnapshots.first?.status ?? .noData("暂无配额数据"),
+            updatedAt: now,
+            quotas: allQuotas,
+            subtitle: summaryParts.joined(separator: " · "),
+            footnote: "实时同步自官方 agy usage --json"
+        )
+    }
+
+    /// Runs `agy usage --json` once and returns one live snapshot per model group
+    /// (e.g. "Antigravity · Gemini" and "Antigravity · Claude & GPT").
+    public func fetchGroupSnapshots(now: Date = Date()) async -> [ProviderUsageSnapshot] {
         let binaryPath: String?
         if commandRunner != nil {
             binaryPath = customBinaryPath.isEmpty ? "agy" : customBinaryPath
@@ -27,7 +53,7 @@ public struct AntigravityCLIProvider: UsageProvider {
         }
 
         guard let binary = binaryPath else {
-            return ProviderUsageSnapshot(
+            return [ProviderUsageSnapshot(
                 id: id,
                 name: name,
                 category: category,
@@ -37,22 +63,26 @@ public struct AntigravityCLIProvider: UsageProvider {
                 updatedAt: now,
                 subtitle: "需安装 agy CLI 自动同步",
                 footnote: "安装命令：curl -fsSL https://antigravity.google/cli/install.sh | bash"
-            )
+            )]
         }
 
         let runner = commandRunner ?? Self.runProcess
 
         // Prefer `agy usage --json`, fallback to `agy usage` if older version lacks `--json`
         let jsonResult = runner(binary, ["usage", "--json"])
-        if jsonResult.exitCode == 0,
-           let snapshot = parseUsageOutput(jsonResult.stdout, now: now) {
-            return snapshot
+        if jsonResult.exitCode == 0 {
+            let parsed = parseGroupSnapshots(jsonResult.stdout, now: now)
+            if !parsed.isEmpty {
+                return parsed
+            }
         }
 
         let textResult = runner(binary, ["usage"])
-        if textResult.exitCode == 0,
-           let snapshot = parseUsageOutput(textResult.stdout, now: now) {
-            return snapshot
+        if textResult.exitCode == 0 {
+            let parsed = parseGroupSnapshots(textResult.stdout, now: now)
+            if !parsed.isEmpty {
+                return parsed
+            }
         }
 
         let errOutput = [jsonResult.stderr, textResult.stderr, jsonResult.stdout, textResult.stdout]
@@ -60,7 +90,7 @@ public struct AntigravityCLIProvider: UsageProvider {
         let lowerErr = errOutput.lowercased()
 
         if lowerErr.contains("login") || lowerErr.contains("auth") || lowerErr.contains("sign in") || lowerErr.contains("unauthenticated") {
-            return ProviderUsageSnapshot(
+            return [ProviderUsageSnapshot(
                 id: id,
                 name: name,
                 category: category,
@@ -69,11 +99,11 @@ public struct AntigravityCLIProvider: UsageProvider {
                 status: .notConfigured("agy CLI 尚未登录，请在终端运行 `agy` 完成 Google 账号登录后自动同步"),
                 updatedAt: now,
                 subtitle: "待登录 agy CLI"
-            )
+            )]
         }
 
         let shortErr = errOutput.split(whereSeparator: \.isNewline).first.map(String.init) ?? "退出码 \(jsonResult.exitCode)"
-        return ProviderUsageSnapshot(
+        return [ProviderUsageSnapshot(
             id: id,
             name: name,
             category: category,
@@ -82,34 +112,147 @@ public struct AntigravityCLIProvider: UsageProvider {
             status: .error("调用 agy usage 失败：\(shortErr)"),
             updatedAt: now,
             subtitle: "Antigravity CLI"
-        )
+        )]
     }
 
-    public func parseUsageOutput(_ rawOutput: String, now: Date = Date()) -> ProviderUsageSnapshot? {
+    public func parseGroupSnapshots(_ rawOutput: String, now: Date = Date()) -> [ProviderUsageSnapshot] {
         let trimmed = rawOutput.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
+        guard !trimmed.isEmpty else { return [] }
 
-        // 1. Try JSON parsing (extract JSON payload even if CLI printed preamble lines)
+        // 1. Try JSON parsing
         if let jsonStart = trimmed.firstIndex(where: { $0 == "{" || $0 == "[" }),
            let jsonData = String(trimmed[jsonStart...]).data(using: .utf8),
            let parsedJSON = try? JSONSerialization.jsonObject(with: jsonData) {
-            let extracted = extractQuotasFromJSON(parsedJSON)
+            // Native official `agy usage --json` schema: command.data.groups[].buckets[]
+            if let rootDict = parsedJSON as? [String: Any],
+               let command = rootDict["command"] as? [String: Any],
+               let data = command["data"] as? [String: Any],
+               let groups = data["groups"] as? [[String: Any]],
+               !groups.isEmpty {
+                let snapshots = parseOfficialGroups(groups, now: now)
+                if !snapshots.isEmpty {
+                    return snapshots
+                }
+            }
+
+            // Generic JSON fallback (e.g. flat windows/quotas arrays)
+            let extracted = extractQuotasFromGenericJSON(parsedJSON)
             if !extracted.quotas.isEmpty {
-                return buildSnapshot(quotas: extracted.quotas, planLabel: extracted.planLabel, now: now)
+                return [buildSingleSnapshot(
+                    snapshotId: id,
+                    displayName: name,
+                    symbol: "sparkles",
+                    accent: "#2563EB",
+                    quotas: extracted.quotas,
+                    description: extracted.planLabel.map { "方案：\($0)" },
+                    now: now
+                )]
             }
         }
 
-        // 2. Fallback: Plain-text parsing (`agy usage`)
+        // 2. Plain-text fallback (`agy usage`)
         let textQuotas = extractQuotasFromText(trimmed)
         if !textQuotas.isEmpty {
-            return buildSnapshot(quotas: textQuotas, planLabel: nil, now: now)
+            return [buildSingleSnapshot(
+                snapshotId: id,
+                displayName: name,
+                symbol: "sparkles",
+                accent: "#2563EB",
+                quotas: textQuotas,
+                description: nil,
+                now: now
+            )]
         }
 
-        return nil
+        return []
     }
 
-    private func buildSnapshot(quotas: [QuotaWindow], planLabel: String?, now: Date) -> ProviderUsageSnapshot {
-        // Order shorter (5-hour) window before weekly window so menu bar shows the immediate limit first
+    private func parseOfficialGroups(_ groups: [[String: Any]], now: Date) -> [ProviderUsageSnapshot] {
+        var result: [ProviderUsageSnapshot] = []
+
+        for (idx, group) in groups.enumerated() {
+            let rawGroupName = (group["name"] as? String) ?? "Group \(idx + 1)"
+            let groupDesc = group["description"] as? String
+            let buckets = group["buckets"] as? [[String: Any]] ?? []
+
+            var quotas: [QuotaWindow] = []
+            for bucket in buckets {
+                let bucketId = (bucket["id"] as? String) ?? UUID().uuidString
+                let windowRaw = (bucket["window"] as? String) ?? (bucket["name"] as? String) ?? "配额"
+                let label = Self.prettyWindowLabel(windowRaw)
+
+                let remainingFraction: Double? = {
+                    if let f = Self.fractionToPercent(bucket["remaining_fraction"] ?? bucket["remainingFraction"]) {
+                        return f / 100.0
+                    }
+                    if let p = Self.percentValue(bucket["remaining_percent"] ?? bucket["remainingPercent"]) {
+                        return p / 100.0
+                    }
+                    if let u = Self.percentValue(bucket["used_percent"] ?? bucket["usedPercent"]) {
+                        return max(0, 1.0 - u / 100.0)
+                    }
+                    return nil
+                }()
+
+                guard let remFrac = remainingFraction else { continue }
+                let usedPct = min(max((1.0 - remFrac) * 100.0, 0), 100)
+                let resetDate = Self.parseDate(bucket["reset_time"] ?? bucket["resetTime"] ?? bucket["resets_at"] ?? bucket["resetsAt"])
+
+                quotas.append(QuotaWindow(
+                    id: "agy_\(bucketId)",
+                    label: label,
+                    used: usedPct,
+                    limit: 100.0,
+                    unit: "%",
+                    resetsAt: resetDate
+                ))
+            }
+
+            guard !quotas.isEmpty else { continue }
+
+            let lowerName = rawGroupName.lowercased()
+            let (snapId, displayName, symbol, accent): (String, String, String, String)
+            if lowerName.contains("gemini") {
+                snapId = "antigravity_gemini"
+                displayName = "Gemini (Antigravity)"
+                symbol = "sparkle"
+                accent = "#4285F4"
+            } else if lowerName.contains("claude") || lowerName.contains("gpt") || lowerName.contains("3p") {
+                snapId = "antigravity_claude_gpt"
+                displayName = "Claude & GPT (Antigravity)"
+                symbol = "brain.head.profile"
+                accent = "#D97757"
+            } else {
+                snapId = "antigravity_group_\(idx)"
+                displayName = "\(rawGroupName) (Antigravity)"
+                symbol = "sparkles"
+                accent = "#2563EB"
+            }
+
+            result.append(buildSingleSnapshot(
+                snapshotId: snapId,
+                displayName: displayName,
+                symbol: symbol,
+                accent: accent,
+                quotas: quotas,
+                description: groupDesc,
+                now: now
+            ))
+        }
+
+        return result
+    }
+
+    private func buildSingleSnapshot(
+        snapshotId: String,
+        displayName: String,
+        symbol: String,
+        accent: String,
+        quotas: [QuotaWindow],
+        description: String?,
+        now: Date
+    ) -> ProviderUsageSnapshot {
+        // Order shorter (5-hour) window before weekly window so menu bar shows immediate limit first
         let sorted = quotas.sorted { lhs, rhs in
             let lScore = lhs.label.contains("5") || lhs.label.lowercased().contains("hour") ? 0 : 1
             let rScore = rhs.label.contains("5") || rhs.label.lowercased().contains("hour") ? 0 : 1
@@ -120,14 +263,14 @@ public struct AntigravityCLIProvider: UsageProvider {
             "\(q.label)剩余 \(UsageFormatter.percent(q.remainingFraction))"
         }
         let subtitle = summaryParts.joined(separator: " · ")
-        let footnote = planLabel.map { "方案：\($0) · 同步自 agy usage" } ?? "实时同步自官方 agy usage CLI"
+        let footnote = description.map { "\($0)" } ?? "实时同步自官方 agy usage --json"
 
         return ProviderUsageSnapshot(
-            id: id,
-            name: name,
+            id: snapshotId,
+            name: displayName,
             category: category,
-            symbolName: "sparkles",
-            accentHex: "#2563EB",
+            symbolName: symbol,
+            accentHex: accent,
             status: .ready,
             updatedAt: now,
             quotas: sorted,
@@ -136,17 +279,17 @@ public struct AntigravityCLIProvider: UsageProvider {
         )
     }
 
-    // MARK: - Flexible JSON Extractor
+    // MARK: - Generic JSON Fallback Extractor
 
-    private func extractQuotasFromJSON(_ root: Any) -> (quotas: [QuotaWindow], planLabel: String?) {
+    private func extractQuotasFromGenericJSON(_ root: Any) -> (quotas: [QuotaWindow], planLabel: String?) {
         var windows: [QuotaWindow] = []
         var planLabel: String?
-        var seenLabels: Set<String> = []
+        var seenIDs: Set<String> = []
 
         func addWindow(id: String, label: String, usedPercent: Double, resetsAt: Date?) {
             let clamped = min(max(usedPercent, 0), 100)
-            guard !seenLabels.contains(label) else { return }
-            seenLabels.insert(label)
+            guard !seenIDs.contains(id) else { return }
+            seenIDs.insert(id)
             windows.append(QuotaWindow(
                 id: id,
                 label: label,
@@ -167,7 +310,6 @@ public struct AntigravityCLIProvider: UsageProvider {
                 }
             }
 
-            // Check if this dictionary itself represents a quota window
             let remainingPct = Self.percentValue(dict["remainingPercent"] ?? dict["remaining_percent"] ?? dict["percentRemaining"] ?? dict["percent_remaining"])
             let remainingFrac = Self.fractionToPercent(dict["remainingFraction"] ?? dict["remaining_fraction"] ?? dict["remainingRatio"])
             let usedPct = Self.percentValue(dict["usedPercent"] ?? dict["used_percent"] ?? dict["percentUsed"] ?? dict["percent_used"])
@@ -185,18 +327,16 @@ public struct AntigravityCLIProvider: UsageProvider {
                 let rawLabel = (dict["label"] as? String)
                     ?? (dict["name"] as? String)
                     ?? (dict["window"] as? String)
-                    ?? (dict["model"] as? String)
-                    ?? (dict["modelGroup"] as? String)
                     ?? parentKey
                     ?? "配额"
                 let label = Self.prettyWindowLabel(rawLabel)
+                let winId = (dict["id"] as? String) ?? "agy_\(label)"
                 let resetRaw = dict["resetsAt"] ?? dict["resets_at"] ?? dict["resetTime"] ?? dict["reset_time"] ?? dict["refreshAt"] ?? dict["refresh_at"]
                 let resetsAt = Self.parseDate(resetRaw)
-                addWindow(id: "agy_\(label)", label: label, usedPercent: used, resetsAt: resetsAt)
+                addWindow(id: winId, label: label, usedPercent: used, resetsAt: resetsAt)
                 return
             }
 
-            // Recurse into nested dictionaries and arrays
             for (key, value) in dict {
                 if let subDict = value as? [String: Any] {
                     inspectDict(subDict, parentKey: key)
@@ -298,7 +438,6 @@ public struct AntigravityCLIProvider: UsageProvider {
         process.executableURL = URL(fileURLWithPath: binary)
         process.arguments = args
 
-        // Ensure PATH includes standard user bin folders
         var env = ProcessInfo.processInfo.environment
         let extra = "\(DateParsing.expandTilde("~/.local/bin")):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
         env["PATH"] = env["PATH"].map { "\($0):\(extra)" } ?? extra
@@ -315,7 +454,6 @@ public struct AntigravityCLIProvider: UsageProvider {
             return (-1, "", error.localizedDescription)
         }
 
-        // Wait up to 10 seconds so CLI never blocks menu bar refresh
         let deadline = Date().addingTimeInterval(10)
         while process.isRunning && Date() < deadline {
             Thread.sleep(forTimeInterval: 0.05)
@@ -343,7 +481,6 @@ public struct AntigravityCLIProvider: UsageProvider {
 
     private static func percentValue(_ raw: Any?) -> Double? {
         guard let v = doubleValue(raw) else { return nil }
-        // If API returns 0..1 inside a *Percent field, normalize cleanly
         return (v > 0 && v <= 1.0) ? (v * 100.0) : v
     }
 

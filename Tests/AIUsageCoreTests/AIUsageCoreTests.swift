@@ -387,29 +387,68 @@ final class AIUsageCoreTests: XCTestCase {
     }
 
     func testAntigravityCLIJSONAndTextParsing() async {
-        let jsonOut = """
+        // Real official `agy usage --json` schema with multiple model groups
+        let officialJSON = """
         {
-          "plan": "Google AI Pro",
-          "windows": [
-            {"label": "Weekly Limit", "remainingPercent": 94, "resetsAt": "2027-01-01T08:00:00Z"},
-            {"label": "Five Hour Limit", "remainingPercent": 79, "resetsAt": "2026-12-25T14:00:00Z"}
-          ]
+          "status": "SUCCESS",
+          "command": {
+            "name": "usage",
+            "data": {
+              "groups": [
+                {
+                  "name": "Gemini Models",
+                  "description": "Models within this group: Gemini Neon, Gemini Carbon",
+                  "buckets": [
+                    {"id": "gemini-weekly", "name": "Weekly Limit Remaining", "window": "weekly", "remaining_fraction": 0.906, "reset_time": "2027-01-01T00:35:13Z"},
+                    {"id": "gemini-5h", "name": "Five Hour Limit Remaining", "window": "5h", "remaining_fraction": 0.624, "reset_time": "2026-12-25T05:35:13Z"}
+                  ]
+                },
+                {
+                  "name": "Claude and GPT models",
+                  "description": "Models within this group: Claude Opus 5.5, Claude Sonnet 5.5",
+                  "buckets": [
+                    {"id": "3p-weekly", "name": "Weekly Limit Remaining", "window": "weekly", "remaining_fraction": 1},
+                    {"id": "3p-5h", "name": "Five Hour Limit Remaining", "window": "5h", "remaining_fraction": 1}
+                  ]
+                }
+              ]
+            }
+          }
         }
         """
         let jsonProvider = AntigravityCLIProvider { _, args in
             if args.contains("--json") {
-                return (0, jsonOut, "")
+                return (0, officialJSON, "")
             }
             return (1, "", "unsupported")
         }
-        let jsonSnap = await jsonProvider.fetchUsage(now: fixedNow)
-        XCTAssertTrue(jsonSnap.status.isHealthy)
-        XCTAssertEqual(jsonSnap.quotas.count, 2)
-        // 5-hour window sorted first
-        XCTAssertEqual(jsonSnap.quotas[0].label, "5小时窗口")
-        XCTAssertEqual(jsonSnap.quotas[0].remainingPercent, 79.0, accuracy: 0.01)
-        XCTAssertEqual(jsonSnap.quotas[1].label, "每周窗口")
-        XCTAssertEqual(jsonSnap.quotas[1].remainingPercent, 94.0, accuracy: 0.01)
+        let groupSnaps = await jsonProvider.fetchGroupSnapshots(now: fixedNow)
+        XCTAssertEqual(groupSnaps.count, 2)
+        XCTAssertEqual(groupSnaps[0].id, "antigravity_gemini")
+        XCTAssertEqual(groupSnaps[0].brand, .gemini)
+        XCTAssertEqual(groupSnaps[0].quotas.count, 2)
+        XCTAssertEqual(groupSnaps[0].quotas[0].label, "5小时窗口")
+        XCTAssertEqual(groupSnaps[0].quotas[0].remainingPercent, 62.4, accuracy: 0.1)
+        XCTAssertEqual(groupSnaps[0].quotas[1].label, "每周窗口")
+        XCTAssertEqual(groupSnaps[0].quotas[1].remainingPercent, 90.6, accuracy: 0.1)
+        XCTAssertEqual(groupSnaps[1].id, "antigravity_claude_gpt")
+        XCTAssertEqual(groupSnaps[1].brand, .claude)
+        XCTAssertEqual(groupSnaps[1].quotas[0].remainingPercent, 100.0, accuracy: 0.01)
+
+        // Ensure menu bar hides noData placeholders when live Antigravity items exist
+        let emptySnap = ProviderUsageSnapshot(
+            id: "gemini_cli",
+            name: "Gemini CLI",
+            category: .localCLI,
+            symbolName: "sparkle",
+            accentHex: "#4285F4",
+            status: .noData("no logs")
+        )
+        let mixedReport = AggregatedUsageReport(snapshots: [emptySnap] + groupSnaps, updatedAt: fixedNow, calendar: utcCalendar)
+        let barItems = mixedReport.menuBarItems(style: .both, dailyBudgetUSD: 20.0)
+        XCTAssertEqual(barItems.map(\.id), ["antigravity_gemini", "antigravity_claude_gpt"])
+        XCTAssertEqual(barItems[0].valueText, "62%·91%")
+        XCTAssertEqual(barItems[1].valueText, "100%·100%")
 
         // Plain-text fallback when `--json` fails
         let textOut = """

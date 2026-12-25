@@ -267,7 +267,20 @@ public struct AggregatedUsageReport: Equatable, Sendable {
         customOrder: [String] = []
     ) -> [MenuBarProviderItem] {
         let ordered = orderedSnapshots(customOrder: customOrder)
-        let visible = ordered.filter { !hiddenIDs.contains($0.id) }
+        let notHidden = ordered.filter { snap in
+            if hiddenIDs.contains(snap.id) { return false }
+            // Hide sub-group snapshots if parent `antigravity_cli` was hidden from menu bar
+            if snap.id.hasPrefix("antigravity_") && hiddenIDs.contains("antigravity_cli") {
+                return false
+            }
+            return true
+        }
+        // Avoid cluttering the top menu bar with `--` noData placeholders when live items exist
+        let hasLiveReady = notHidden.contains { $0.status.isHealthy }
+        let visible = hasLiveReady
+            ? notHidden.filter { if case .noData = $0.status { return false }; return true }
+            : notHidden
+
         return visible.map { snap in
             let text = Self.compactMetricText(for: snap, style: style, dailyBudgetUSD: dailyBudgetUSD)
             let alert = Self.snapshotAlertLevel(for: snap, dailyBudgetUSD: dailyBudgetUSD)
@@ -333,6 +346,10 @@ public struct AggregatedUsageReport: Equatable, Sendable {
         case .both:
             if let amountStr, let pctFraction {
                 return "\(amountStr)·\(UsageFormatter.percent(pctFraction))"
+            }
+            // For multi-window subscription quotas (e.g. Antigravity 5h + weekly), show both percentages
+            if snap.quotas.count >= 2 {
+                return "\(UsageFormatter.percent(snap.quotas[0].remainingFraction))·\(UsageFormatter.percent(snap.quotas[1].remainingFraction))"
             }
             if let amountStr { return amountStr }
             if let pctFraction { return UsageFormatter.percent(pctFraction) }
@@ -465,14 +482,18 @@ public final class UsageEngine: Sendable {
             return AggregatedUsageReport(snapshots: [], updatedAt: now)
         }
 
-        let orderedResults: [(Int, ProviderUsageSnapshot)] = await withTaskGroup(of: (Int, ProviderUsageSnapshot).self) { group in
+        let orderedResults: [(Int, [ProviderUsageSnapshot])] = await withTaskGroup(of: (Int, [ProviderUsageSnapshot]).self) { group in
             for (index, provider) in providers.enumerated() {
                 group.addTask {
+                    if let agy = provider as? AntigravityCLIProvider {
+                        let snaps = await agy.fetchGroupSnapshots(now: now)
+                        return (index, snaps)
+                    }
                     let snapshot = await provider.fetchUsage(now: now)
-                    return (index, snapshot)
+                    return (index, [snapshot])
                 }
             }
-            var collected: [(Int, ProviderUsageSnapshot)] = []
+            var collected: [(Int, [ProviderUsageSnapshot])] = []
             for await item in group {
                 collected.append(item)
             }
@@ -480,7 +501,7 @@ public final class UsageEngine: Sendable {
         }
 
         return AggregatedUsageReport(
-            snapshots: orderedResults.map(\.1),
+            snapshots: orderedResults.flatMap(\.1),
             updatedAt: now
         )
     }

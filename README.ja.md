@@ -19,7 +19,7 @@
   <a href="https://github.com/jlchen5/AIUsageBar/releases/latest">
     <img src="https://img.shields.io/github/v/release/jlchen5/AIUsageBar?label=%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89&color=0D96F6&logo=apple&logoColor=white" alt="Latest Release" />
   </a>
-  <img src="https://img.shields.io/badge/Version-v1.3.2-0D96F6" alt="Version v1.3.2" />
+  <img src="https://img.shields.io/badge/Version-v1.3.3-0D96F6" alt="Version v1.3.3" />
   <img src="https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white" alt="macOS 14+" />
   <img src="https://img.shields.io/badge/Swift-5.10%2B-F05138?logo=swift&logoColor=white" alt="Swift 5.10+" />
   <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License" />
@@ -27,11 +27,11 @@
 
 ---
 
-## ダウンロードとインストール（`v1.3.2`）
+## ダウンロードとインストール（`v1.3.3`）
 
 **[GitHub Releases](https://github.com/jlchen5/AIUsageBar/releases/latest)** からビルド済みの macOS アプリを直接ダウンロードできます：
 
-1. 最新リリースの **`AIUsageBar-v1.3.2-macos-arm64.dmg`**（または **`AIUsageBar-v1.3.2-macos-arm64.zip`**）をダウンロードします。
+1. 最新リリースの **`AIUsageBar-v1.3.3-macos-arm64.dmg`**（または **`AIUsageBar-v1.3.3-macos-arm64.zip`**）をダウンロードします。
 2. **`AIUsageBar.app`** を `/Applications` フォルダにドラッグして起動します。
 3. **初回起動時の注意（アドホック署名ビルド）**：macOS で「開発元を確認できない」と表示された場合は、右クリック → **開く** を選択するか、ターミナルで以下を一度実行してください：
    ```bash
@@ -90,13 +90,14 @@ chmod +x scripts/build_app.sh scripts/package_release.sh
 open dist/AIUsageBar.app
 
 # リリース用 .dmg / .zip を生成
-./scripts/package_release.sh v1.3.2
+./scripts/package_release.sh v1.3.3
 ```
 
 ---
 
 ## 変更履歴
 
+- **v1.3.3**：`agy usage --json` の全モデルグループ（**Gemini** / **Claude & GPT**）をネイティブ解析して個別カード・実アイコンで表示、`$·%` モードで 5h・週間枠の同時表示に対応、ライブデータがある場合にメニューバーの `--` プレースホルダーを自動非表示化。
 - **v1.3.2**：`VERSION`・`Info.plist`・多言語 README のバージョンとダウンロード案内を同期。
 - **v1.3.1**：無効化・削除したリレーの再有効化バグを修正、表示管理でのワンクリック削除、`Gemini.app` 実アイコンおよび Antigravity 専用アイコン対応。
 - **v1.3.0**：公式 `agy usage --json` による Antigravity 5時間/週間枠のリアルタイム同期を追加。

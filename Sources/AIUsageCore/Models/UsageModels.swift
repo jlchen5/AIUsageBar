@@ -41,6 +41,9 @@ public enum BrandIdentity: String, Codable, CaseIterable, Sendable, Identifiable
 
     public static func infer(id: String, name: String) -> BrandIdentity {
         let key = "\(id) \(name)".lowercased()
+        // Specific Antigravity model groups should display their corresponding model brand icon
+        if id == "antigravity_gemini" { return .gemini }
+        if id == "antigravity_claude_gpt" { return .claude }
         if key.contains("antigravity") { return .antigravity }
         if key.contains("gemini") { return .gemini }
         if key.contains("claude") || key.contains("anthropic") { return .claude }

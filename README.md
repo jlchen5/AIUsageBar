@@ -19,7 +19,7 @@
   <a href="https://github.com/jlchen5/AIUsageBar/releases/latest">
     <img src="https://img.shields.io/github/v/release/jlchen5/AIUsageBar?label=Download&color=0D96F6&logo=apple&logoColor=white" alt="Latest Release" />
   </a>
-  <img src="https://img.shields.io/badge/Version-v1.3.2-0D96F6" alt="Version v1.3.2" />
+  <img src="https://img.shields.io/badge/Version-v1.3.3-0D96F6" alt="Version v1.3.3" />
   <img src="https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white" alt="macOS 14+" />
   <img src="https://img.shields.io/badge/Swift-5.10%2B-F05138?logo=swift&logoColor=white" alt="Swift 5.10+" />
   <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License" />
@@ -27,11 +27,11 @@
 
 ---
 
-## Download (`v1.3.2`)
+## Download (`v1.3.3`)
 
 Download the pre-built macOS app directly from **[GitHub Releases](https://github.com/jlchen5/AIUsageBar/releases/latest)**:
 
-1. Download **`AIUsageBar-v1.3.2-macos-arm64.dmg`** (or **`AIUsageBar-v1.3.2-macos-arm64.zip`**) from the [Latest Release](https://github.com/jlchen5/AIUsageBar/releases/latest).
+1. Download **`AIUsageBar-v1.3.3-macos-arm64.dmg`** (or **`AIUsageBar-v1.3.3-macos-arm64.zip`**) from the [Latest Release](https://github.com/jlchen5/AIUsageBar/releases/latest).
 2. Drag **`AIUsageBar.app`** into `/Applications` and launch it.
 3. **First launch on macOS (ad-hoc signed build)**: If macOS Gatekeeper warns about an unidentified developer, right-click `AIUsageBar.app` → **Open**, or run:
    ```bash
@@ -91,7 +91,7 @@ chmod +x scripts/build_app.sh scripts/package_release.sh
 open dist/AIUsageBar.app
 
 # Package .dmg, .zip, and SHA256SUMS.txt
-./scripts/package_release.sh v1.3.2
+./scripts/package_release.sh v1.3.3
 ```
 
 To launch at login, move `AIUsageBar.app` into `/Applications`, open it, and enable **Launch at Login** in **Preferences → General**.
@@ -110,6 +110,7 @@ To launch at login, move `AIUsageBar.app` into `/Applications`, open it, and ena
 
 ## Changelog
 
+- **v1.3.3**: Native multi-group parsing for `agy usage --json` (separates **Gemini** and **Claude & GPT** groups with live 5h/weekly quotas, reset countdowns, and matching icons), supports dual `5h·weekly` percentages in `$·%` mode, and hides `--` empty log placeholders from the top menu bar when live data exists.
 - **v1.3.2**: Synced `VERSION`, `Info.plist`, and multi-language READMEs with latest features and Release download links.
 - **v1.3.1**: Fixed disabled/deleted relays re-enabling on auto-sync, added 1-click delete in Display Manager, auto-cleaned duplicate Antigravity entries, and improved real macOS `.app` icon resolution (`Gemini.app` + distinct Antigravity icon).
 - **v1.3.0**: Added `AntigravityCLIProvider` syncing real-time 5-hour & weekly quotas via `agy usage --json`.
